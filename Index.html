@@ -5,8 +5,8 @@
 .places{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.places button{flex:none}.catalog{list-style:none;padding:0;margin:0 0 12px}.catalog li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #dce4ea}.catalog li span{flex:1;overflow-wrap:anywhere}.settings-routes{margin-top:12px}@media(max-width:767px){.cards{grid-template-columns:minmax(0,1fr)}}
 #cards{grid-template-columns:minmax(0,1fr)}
 
-[hidden]{display:none!important}#login{max-width:400px;margin:30px auto;display:grid;gap:12px}#shell .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.share-link{display:inline-flex;align-items:center;padding:8px 14px;min-height:44px;background:#126165;color:white;border-radius:9px;font-weight:700;text-decoration:none}</style></head>
-<body><header><div class="bar"><strong class="brand">発送管理</strong><nav hidden aria-label="画面切り替え"><button id="admin">管理者</button><button id="settings">設定</button></nav></div></header>
+[hidden]{display:none!important}#login{max-width:400px;margin:30px auto;display:grid;gap:12px}#shell .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.share-link{display:inline-flex;align-items:center;padding:8px 14px;min-height:44px;background:#126165;color:white;border-radius:9px;font-weight:700;text-decoration:none}fieldset{min-width:0;border:1px solid #dce4ea;border-radius:9px;padding:12px}fieldset label{margin:6px 0}</style></head>
+<body><header><div class="bar"><strong class="brand">発送管理</strong><nav hidden aria-label="画面切り替え"><button id="admin">管理者</button><button id="worker">発送担当者ビュー</button><button id="settings">設定</button></nav></div></header>
 <main><form id="login" class="card"><h1>発送管理にログイン</h1><label>合言葉<input name="key" type="password" autocomplete="current-password" required maxlength="64"></label><button type="submit" class="primary">ログイン</button><p role="alert" class="error"></p></form>
 <section id="shell" hidden><div class="toolbar"><strong id="actor"></strong><button id="sync">最新にする</button><button id="logout">ログアウト</button><span id="sync-status" class="subtle" aria-live="polite"></span></div><div id="app"></div></section></main>
 <div id="status" role="status"></div><dialog id="dialog" aria-labelledby="dialog-title"></dialog>
@@ -21,7 +21,8 @@ const isOpen = item => ['waiting','packed'].includes(item.state);
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const notice = document.querySelector('#status');
-const roles = ['admin','settings'];
+const roles = ['admin','worker','settings'];
+const workerPreview=()=>account==='admin'&&role==='worker';
 const date = new Intl.DateTimeFormat('ja-JP',{dateStyle:'short',timeStyle:'short'});
 let pendingImport=null;
 let items=[], role='worker', account=null, key='', settingsVersion=0, refreshInProgress=false, writeSequence=0;
@@ -68,9 +69,11 @@ function card(item){
     if(item.state!=='waiting') actions.push(btn('undo','状態を戻す'));
     if(isOpen(item)) actions.push(btn('cancel','キャンセル','danger'));
   }
+  const controls=workerPreview()?actions.map(html=>html.includes('data-action="qr"')?html:html.replace('<button','<button disabled')):actions;
   return `<article class="card" data-id="${item.id}"><div class="line"><span class="badge ${item.state}">${states[item.state]}</span><span class="subtle">${esc(item.code)}</span></div>
+  ${item.external?.source==='artery'?`<p class="subtle">Artery ${esc(item.external.sourceOrderId)} · 荷物 ${esc(item.external.parcelId)}</p>`:''}
   <h2>${esc(item.name)}</h2>${safeUrl(item.photoUrl)?`<p class="photo"><a href="${esc(safeUrl(item.photoUrl))}" target="_blank" rel="noopener noreferrer">${esc(safeUrl(item.photoUrl))}</a></p>`:""}<div>${esc(item.store)} · ${esc(item.method)}</div><div class="subtle">${esc(item.platform)}${item.location ? ` · 保管場所 ${esc(item.location)}` : ''}</div>
-  ${item.instructions ? `<p class="instructions">${esc(item.instructions)}</p>` : ''}<div class="badges">${badges(item)}</div><div class="actions">${actions.join('')}</div></article>`;
+  ${item.instructions ? `<p class="instructions">${esc(item.instructions)}</p>` : ''}<div class="badges">${badges(item)}</div><div class="actions">${controls.join('')}</div></article>`;
 }
 function visibleItems(){return items.filter(item=>role==='admin'||item.state!=='cancelled');}
 function render(){
@@ -79,7 +82,7 @@ function render(){
     tab.hidden=account!=='admin';
     tab.setAttribute('aria-pressed',String(role===name));
   }
-  document.querySelector('#actor').textContent=account==='admin'?'管理者':'発送担当者';
+  document.querySelector('#actor').textContent=workerPreview()?'発送担当者ビュー（閲覧のみ）':account==='admin'?'管理者':'発送担当者';
   if(role==='settings'){renderSettings();return;}
   const counterKeys = role==='admin'?['waiting','packed','done','qr','notification']:['waiting','packed','done'];
   const filterKeys = role==='admin'?['all','open',...counterKeys,'notified','cancelled']:['open',...counterKeys];
@@ -315,6 +318,7 @@ async function action(event){
   if(name.startsWith('settings-')){updateSetting(button);return;}
   if(name==='add'){edit();return;}
   if(!item)return;
+  if(workerPreview()&&name!=='qr')return;
   if(name==='edit'){edit(item);return;}
   if(name==='qr'){image(item);return;}
   if(name==='line'){shareLine(item);return;}
@@ -387,19 +391,103 @@ document.querySelector('#logout').addEventListener('click',()=>{if(!saving)signO
 document.querySelector('#sync').addEventListener('click',()=>sync(true));
 roles.forEach(name=>document.querySelector('#'+name).addEventListener('click',()=>{
   if(account!=='admin'||role===name||saving)return;
-  role=name;filter=role==='admin'?'all':'open';query='';storeFilter='';limit=24;render();
+  role=name;filter=role==='admin'?'all':'open';query='';storeFilter='';limit=24;render();if(role==='admin')openImport();
 }));
 app.addEventListener('click',event=>action(event).catch(error=>flash(error.message)));
 app.addEventListener('input',event=>{if(event.target.id==='search'){query=event.target.value;limit=24;renderCards();}});
 app.addEventListener('change',event=>{
   if(event.target.id==='state'){filter=event.target.value;limit=24;render();}
 });
+let arteryOpening=false;
+async function openArteryImport(fragment){
+  if(arteryOpening)return;
+  arteryOpening=true;
+  const active=key;
+  try{
+    const data=await call('arteryDraft',fragment);
+    if(active===key&&account==='admin'&&role==='admin'&&!dialog.open)renderArteryImport(fragment,data);
+  }catch(error){flash(error.message);}
+  finally{arteryOpening=false;}
+}
+function renderArteryImport(fragment,data){
+  const {payload,existing,assignment,suggestion,changed}=data;
+  const isManual=assignment===null;
+  const saved=new Map(existing.map(parcel=>[parcel.number,parcel]));
+  const routeStores=[...new Set(preferences.routes.map(route=>route.store))];
+  const routes=options([['','発送場所を選択'],...routeStores.map(v=>[v,v])],suggestion?.store??'');
+  const getDefault=(number,index)=>assignment?.[number-1]?.[index]??0;
+  const parcelFields=Array.from({length:payload.parcelCount},(_,index)=>{
+    const number=index+1, record=saved.get(number);
+    const quantities=payload.items.map((item,i)=>{
+      const value=getDefault(number,i), label=esc(item.label+'（全'+item.quantity+'）');
+      if(!isManual&&!value)return '';
+      return isManual?'<label>'+label+'<input name="q-'+number+'-'+i+'" type="number" min="0" max="'+item.quantity+'" step="1" value="'+value+'" required></label>'
+        :'<li>'+label+' × '+value+'</li>';
+    }).join('');
+    const status=record?'<p>登録済み · '+esc(states[record.state]??record.state)+'</p>':'<label class="check"><input type="checkbox" name="parcel" value="'+number+'" checked>この荷物を登録</label>';
+    return '<fieldset><legend>荷物 '+number+' · '+esc(payload.parcelGroupId+':'+number)+'</legend>'+status+
+      (changed?'':isManual?quantities:'<ul>'+quantities+'</ul>')+
+      (!changed&&!record?'<label>代表写真<select name="photo-'+number+'"></select></label>':'')+'</fieldset>';
+  }).join('');
+  const routeFields='<label>発送場所<select name="route-store" required>'+routes+'</select></label><label>発送方法<select name="route-method" required></select></label>';
+  const submit=changed||existing.length===payload.parcelCount?'':routeFields+'<button class="primary" type="submit">選んだ荷物を登録する</button>';
+  const warning=changed?'<p class="error">Arteryの明細が初回保存時から変わりました。既存依頼は上書きせず、残りの荷物は登録できません。</p>':'';
+  const allSaved=!changed&&existing.length===payload.parcelCount?'<p role="status">すべての荷物は登録済みです。</p>':'';
+  show('Arteryから発送依頼を登録','<p>出荷番号 '+esc(payload.sourceOrderId)+' · '+esc(payload.platform)+'</p><p class="subtle">Arteryの発送情報：'+esc([payload.method,payload.patternName].filter(Boolean).join(' · '))+'</p>'+warning+allSaved+'<form>'+parcelFields+submit+'</form>');
+  if(!submit)return;
+  const form=dialog.querySelector('form'), place=form.elements['route-store'], method=form.elements['route-method'];
+  const quantities=()=>assignment??Array.from({length:payload.parcelCount},(_,n)=>payload.items.map((_,i)=>Number(form.elements['q-'+(n+1)+'-'+i].value)));
+  const updateMethods=()=>{
+    const choices=preferences.routes.filter(route=>route.store===place.value).map(route=>[route.method,route.method]);
+    method.innerHTML=options([['','発送方法を選択'],...choices],place.value===suggestion?.store?suggestion?.method:'');
+    if(choices.length===1)method.value=choices[0][0];
+  };
+  const updatePhotos=()=>{
+    const grid=quantities();
+    grid.forEach((row,index)=>{
+      const select=form.elements['photo-'+(index+1)];
+      if(!select)return;
+      const photos=[...new Map(payload.items.flatMap((item,i)=>row[i]>0&&item.photoUrl?[[item.photoUrl,item.label]]:[]))];
+      const chosen=photos.some(([url])=>url===select.value)?select.value:photos[0]?.[0]??'';
+      select.innerHTML=options([['','写真なし'],...photos],chosen);
+    });
+  };
+  place.addEventListener('change',updateMethods);
+  form.addEventListener('input',event=>{if(event.target.name?.startsWith('q-'))updatePhotos();});
+  updateMethods();updatePhotos();
+  handleForm(async current=>{
+    const numbers=[...new FormData(current).getAll('parcel')].map(Number);
+    const photos=Array.from({length:payload.parcelCount},(_,n)=>form.elements['photo-'+(n+1)]?.value??'');
+    await updating(async()=>{
+      const result=await call('arterySave',fragment,{numbers,assignment:quantities(),store:place.value,method:method.value,photos});
+      const changedIds=new Set(result.created.map(item=>item.id));
+      items=[...result.created,...items.filter(item=>!changedIds.has(item.id))].sort((a,b)=>b.created-a.created);
+      filter='all';storeFilter='';query='';limit=24;
+      didSave(result.created.length?'Arteryの発送依頼を'+result.created.length+'件登録しました':'選んだ荷物は登録済みです');
+      const after=await call('arteryDraft',fragment);
+      if(after.existing.length===after.payload.parcelCount){pendingImport=null;google.script.history.replace({}, {}, '');}
+      renderArteryImport(fragment,after);
+    });
+  });
+}
 function openImport(){
-  if(account!=='admin'||!pendingImport||dialog.open)return;
+  if(account!=='admin'||role!=='admin'||!pendingImport||dialog.open)return;
+  if(pendingImport.source==='artery'){openArteryImport(pendingImport.fragment);return;}
   try{edit(null,pendingImport);}catch(error){flash(error.message);}
 }
 google.script.url.getLocation(location=>{
   const value=location.hash;
+  if(value?.startsWith('artery=')){
+    const fragment=value.slice('artery='.length);
+    if(fragment.length>18000){flash('Artery連携URLが長すぎます。');return;}
+    try{
+      const data=JSON.parse(decodeURIComponent(fragment));
+      if(!data||data.source!=='artery'||data.version!==1||!Array.isArray(data.items))throw Error('invalid');
+      pendingImport={source:'artery',fragment};
+      openImport();
+    }catch(error){flash('Artery連携URLを読み込めませんでした。');}
+    return;
+  }
   if(!value?.startsWith('instrument=')||value.length>8000)return;
   try{
     const data=JSON.parse(decodeURIComponent(value.slice('instrument='.length)));
