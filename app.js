@@ -1,4 +1,4 @@
-import {stores,platforms,states,statuses,isOpen,needsQr,samples,load,save} from './data.js';
+import {stores,platforms,states,statuses,isOpen,needsQr,samples,load,save} from './data.js?v=2';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -223,5 +223,6 @@ try{
 }catch{
   app.textContent='端末の保存領域を開けませんでした。通常のブラウザー画面で開き直してください。';
 }finally{app.removeAttribute('aria-busy');}
+
 
 
