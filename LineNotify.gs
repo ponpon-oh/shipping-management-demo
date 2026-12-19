@@ -139,7 +139,8 @@ function sendLineSetupTest() {
     const saved=config.props.getProperty(slot);
     const batch=saved?JSON.parse(saved):{
       at:Date.now(),recipients:{...config.targets},
-      request:Utilities.getUuid(),done:Utilities.getUuid(),accepted:[]
+      request:Utilities.getUuid(),done:Utilities.getUuid(),
+      accepted:config.props.getProperty('LINE_ADMIN_TEST_ACCEPTED')?['done']:[]
     };
     if(batch.recipients.request!==config.targets.request||batch.recipients.done!==config.targets.done)throw Error('テスト途中で通知先が変更されました。');
     if(Date.now()-batch.at>=23*60*60*1000)throw Error('テストの再試行期限を過ぎています。受信状況を確認してください。');
