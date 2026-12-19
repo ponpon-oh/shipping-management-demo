@@ -116,3 +116,49 @@ function sendGroup_(config,sheet,sent,group,items,now) {
 }
 
 
+// Owner-only utilities for the unpublished notification script.
+function verifyLineRecipients() {
+  const config=lineConfig_();
+  console.log('発送依頼の宛先：'+lineRecipientName_(config,'request'));
+  console.log('発送完了の宛先：'+lineRecipientName_(config,'done'));
+}
+function lineRecipientName_(config,type) {
+  const response=UrlFetchApp.fetch('https://api.line.me/v2/bot/profile/'+config.targets[type],{
+    headers:{Authorization:'Bearer '+config.token},muteHttpExceptions:true
+  });
+  if(response.getResponseCode()!==200)throw Error('LINE通知先を確認できません（'+type+'・HTTP '+response.getResponseCode()+'）。');
+  return String(JSON.parse(response.getContentText()).displayName??'').slice(0,100);
+}
+function sendLineSetupTest() {
+  const config=lineConfig_();
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(1000))throw Error('ほかのLINEテストが実行中です。');
+  try{
+    for(const group of GROUPS)lineRecipientName_(config,group.type);
+    const slot='LINE_SETUP_TEST';
+    const saved=config.props.getProperty(slot);
+    const batch=saved?JSON.parse(saved):{
+      at:Date.now(),recipients:{...config.targets},
+      request:Utilities.getUuid(),done:Utilities.getUuid(),accepted:[]
+    };
+    if(batch.recipients.request!==config.targets.request||batch.recipients.done!==config.targets.done)throw Error('テスト途中で通知先が変更されました。');
+    if(Date.now()-batch.at>=23*60*60*1000)throw Error('テストの再試行期限を過ぎています。受信状況を確認してください。');
+    config.props.setProperty(slot,JSON.stringify(batch));
+    for(const group of GROUPS){
+      if(batch.accepted.includes(group.type))continue;
+      const response=UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push',{
+        method:'post',contentType:'application/json',
+        headers:{Authorization:'Bearer '+config.token,'X-Line-Retry-Key':batch[group.type]},
+        payload:JSON.stringify({to:batch.recipients[group.type],messages:[{type:'text',text:'【発送管理 LINEテスト】'+group.title+'の通知先確認です。実際の発送はありません。'}]}),
+        muteHttpExceptions:true
+      });
+      const code=response.getResponseCode();
+      const accepted=Object.keys(response.getAllHeaders()).some(name=>name.toLowerCase()==='x-line-accepted-request-id');
+      if(!(code>=200&&code<300)&&!(code===409&&accepted))throw Error(group.title+'のテスト送信が受理されませんでした（HTTP '+code+'）。');
+      batch.accepted.push(group.type);
+      config.props.setProperty(slot,JSON.stringify(batch));
+      console.log(group.title+'のテストをLINEが受理しました。');
+    }
+  }finally{lock.releaseLock();}
+}
+
