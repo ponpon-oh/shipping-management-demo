@@ -5,7 +5,7 @@
 .places{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.places button{flex:none}.catalog{list-style:none;padding:0;margin:0 0 12px}.catalog li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #dce4ea}.catalog li span{flex:1;overflow-wrap:anywhere}.settings-routes{margin-top:12px}@media(max-width:767px){.cards{grid-template-columns:minmax(0,1fr)}}
 #cards{grid-template-columns:minmax(0,1fr)}
 
-[hidden]{display:none!important}#login{max-width:400px;margin:30px auto;display:grid;gap:12px}#shell .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}</style></head>
+[hidden]{display:none!important}#login{max-width:400px;margin:30px auto;display:grid;gap:12px}#shell .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.share-link{display:inline-flex;align-items:center;padding:8px 14px;min-height:44px;background:#126165;color:white;border-radius:9px;font-weight:700;text-decoration:none}</style></head>
 <body><header><div class="bar"><strong class="brand">発送管理</strong><nav hidden aria-label="画面切り替え"><button id="admin">管理者</button><button id="settings">設定</button></nav></div></header>
 <main><form id="login" class="card"><h1>発送管理にログイン</h1><label>合言葉<input name="key" type="password" autocomplete="current-password" required maxlength="64"></label><button type="submit" class="primary">ログイン</button><p role="alert" class="error"></p></form>
 <section id="shell" hidden><div class="toolbar"><strong id="actor"></strong><button id="sync">最新にする</button><button id="logout">ログアウト</button><span id="sync-status" class="subtle" aria-live="polite"></span></div><div id="app"></div></section></main>
@@ -23,6 +23,7 @@ const dialog = document.querySelector('#dialog');
 const notice = document.querySelector('#status');
 const roles = ['admin','settings'];
 const date = new Intl.DateTimeFormat('ja-JP',{dateStyle:'short',timeStyle:'short'});
+let pendingImport=null;
 let items=[], role='worker', account=null, key='', settingsVersion=0, refreshInProgress=false, writeSequence=0;
 let filter = role === 'admin' ? 'all' : 'open', storeFilter = '', query = '', limit = 24;
 let saving = false, noticeTimer;
@@ -56,6 +57,7 @@ let preferences={...defaults(),routes:defaultRoutes()};
 function card(item){
   const actions = [];
   if(item.flow.qrBy===role&&!['notified','cancelled'].includes(item.state))actions.push(btn('upload',item.qr?'QRを差し替え':'QRを登録'));
+  if((role==='admin'&&isOpen(item))||(role==='worker'&&item.state==='done')) actions.push(btn('line','LINEで共有'));
   if(item.qr) actions.push(btn('qr','QRコード表示',role==='worker'&&item.state==='packed'?'primary':''));
   if(role==='worker'){
     if(item.state==='waiting'&&item.flow.pack) actions.push(btn('pack','梱包完了','primary'));
@@ -153,12 +155,15 @@ function show(title,body){
 }
 function itemInfo(item){return `<p>${esc(item.name)} · ${esc(item.code)}<br>${esc(item.store)}</p>`;}
 function formFields(fields){return fields.map(([label,name,value,choices])=>`<label>${label}${choices?`<select name="${name}">${options(choices.map(s=>[s,s]),value)}</select>`:`<input name="${name}" value="${esc(value)}" maxlength="${name==='photoUrl'?2048:100}" ${['code','name','method'].includes(name)?'required':''}>`}</label>`).join('');}
-function edit(item){
-  const x=item||{};
+function edit(item,draft){
+  const x=item||draft||{};
   if(!item&&!preferences.routes.length)throw Error('先に設定で発送ルールを登録してください。');
-  const locations=[...new Set([...preferences.routes.map(r=>r.store),...(x.store?[x.store]:[])])];
-  show(item?'発送依頼を編集':'発送依頼を追加',`<form id="edit-form">
-  ${formFields([['商品ID','code',x.code],['商品名','name',x.name],['販売先','platform',x.platform??platforms[0],platforms],['発送場所','store',x.store,locations],['発送方法','method',x.method,[]],['商品写真URL（任意）','photoUrl',x.photoUrl],['保管場所（任意）','location',x.location]])}
+  const locations=[...new Set([...preferences.routes.map(r=>r.store),...(item?.store?[item.store]:[])])];
+  const matching=draft?preferences.routes.filter(r=>r.method===draft.method):[];
+  const suggested=matching.length===1?matching[0].store:undefined;
+  show(item?'発送依頼を編集':draft?'楽器管理から発送依頼を登録':'発送依頼を追加',`<form id="edit-form">
+  ${draft?`<p>出荷番号 ${esc(draft.sourceOrderId)}${draft.method?' · 元の発送方法 '+esc(draft.method):''}</p>`:''}
+  ${formFields([['商品ID','code',x.code],['商品名','name',x.name],['販売先','platform',x.platform??platforms[0],[...new Set([...platforms,...(draft?.platform?[draft.platform]:[])])]],['発送場所','store',item?.store??suggested,draft&&!suggested?['',...locations]:locations],['発送方法','method',x.method,[]],['商品写真URL（任意）','photoUrl',x.photoUrl],['保管場所（任意）','location',x.location]])}
   <p id="flow-preview" class="subtle"></p>
   <label>発送メモ（任意）<textarea name="instructions" maxlength="1000" rows="2">${esc(x.instructions)}</textarea></label>
   <button class="primary" type="submit">保存する</button></form>`);
@@ -168,8 +173,9 @@ function edit(item){
   const showFlow=()=>{const flow=selectedFlow();dialog.querySelector('#flow-preview').textContent=flow?'QR：'+qrRoles[flow.qrBy]+' ／ '+flowLabel(flow):'';};
   const updateMethods=()=>{
     const choices=preferences.routes.filter(r=>r.store===place.value).map(r=>r.method);
+    if(draft&&choices.length>1&&!choices.includes(draft.method))choices.unshift('');
     if(item&&item.store===place.value)choices.push(item.method);
-    method.innerHTML=options([...new Set(choices)].map(v=>[v,v]),item?.store===place.value?item.method:undefined);
+    method.innerHTML=options([...new Set(choices)].map(v=>[v,v]),item?.store===place.value?item.method:draft?.method);
     showFlow();
   };
   place.addEventListener('change',updateMethods);
@@ -179,14 +185,20 @@ function edit(item){
   handleForm(async form=>{
     const values=Object.fromEntries([...new FormData(form)].map(([key,value])=>[key,value.trim()]));
     values.store=place.value;values.method=method.value;
-    if(!values.code||!values.name||!values.method) throw Error('商品ID・商品名・発送方法を入力してください。');
+    if(!values.code||!values.name||!values.store||!values.method) throw Error('商品ID・商品名・発送方法を入力してください。');
     const flow=selectedFlow();
     if(!flow)throw Error('選択した組み合わせの発送ルールを設定してください。');
     values.flow={qrBy:flow.qrBy,pack:flow.pack};
     if(values.photoUrl&&!safeUrl(values.photoUrl))throw Error('写真URLは http:// または https:// で始めてください。');
     const changedRoute=item&&(item.store!==values.store||item.method!==values.method);
     const next=item ? {...item,...values,qr:changedRoute?null:item.qr,state:changedRoute&&item.state==='packed'?'waiting':item.state} : {...values,id:crypto.randomUUID(),created:Date.now(),state:'waiting',qr:null};
-    await put(next,item?'発送依頼を更新しました':'発送依頼を追加しました','edit');
+    if(draft){
+      await updating(async()=>{const result=await call('importInstrumentOrder',draft.sourceOrderId,next);
+        acceptItem(result.item,result.existing?'登録済みの発送依頼を表示しました':'楽器管理の発送依頼を登録しました');
+      });
+      pendingImport=null;
+      google.script.history.replace({}, {}, '');
+    }else await put(next,item?'発送依頼を更新しました':'発送依頼を追加しました','edit');
     if(!item){filter='all';storeFilter='';query='';limit=24;render();}
   });
 }
@@ -230,6 +242,18 @@ function acceptItem(item,text){
 }
 async function put(item,text,operation='transition'){
   await updating(async()=>acceptItem(await call('orderUpdate',item.version??0,item,operation),text));
+}
+function shareLine(item){
+  const title=role==='admin'?'発送依頼':'発送完了';
+  const text=[title,item.code+' '+item.name,item.store+' · '+item.method,'発送管理で確認：','https://script.google.com/macros/s/AKfycbzT3QXonaeT6gRjxGaUnmaOCKIOd6rMfHv1ZarWPR-eYXD9VFbs9-pkejyPoP86VbBcrQ/exec'].join('\n');
+  const link='https://line.me/R/share?text='+encodeURIComponent(text);
+  show('LINEで共有','<p>LINEで送信先を選んでください。</p><label>共有する文章<textarea rows="6" readonly>'+esc(text)+'</textarea></label><div class="actions"><a class="share-link" target="_blank" rel="noopener noreferrer" href="'+esc(link)+'">LINEを開く</a>'+btn('copy-line','文章をコピー')+'</div>');
+  const field=dialog.querySelector('textarea');
+  dialog.querySelector('[data-action=copy-line]').addEventListener('click',async()=>{
+    field.focus();field.select();
+    try{if(!document.execCommand('copy'))await navigator.clipboard.writeText(text);flash('文章をコピーしました');}
+    catch{dialog.querySelector('.error').textContent='選択された文章を端末のコピー操作でコピーしてください。';}
+  });
 }
 function confirmAction(title,body,label,handler){
   show(title,`<form><div>${body}</div><button type="submit" class="primary">${label}</button></form>`);
@@ -293,6 +317,7 @@ async function action(event){
   if(!item)return;
   if(name==='edit'){edit(item);return;}
   if(name==='qr'){image(item);return;}
+  if(name==='line'){shareLine(item);return;}
   if(name==='upload'&&item.flow.qrBy===role){upload(item);return;}
   if(name==='undo'){
     const previous=!item.flow.pack&&item.state==='done'?'waiting':statuses[statuses.indexOf(item.state)-1];
@@ -350,6 +375,7 @@ async function signIn(value){
     login.elements.key.value='';
     syncStatus.textContent='同期 '+date.format(Date.now());
     render();
+    openImport();
   }catch(error){key='';login.querySelector('[role=alert]').textContent=error.message;}
 }
 login.addEventListener('submit',async event=>{
@@ -367,6 +393,20 @@ app.addEventListener('click',event=>action(event).catch(error=>flash(error.messa
 app.addEventListener('input',event=>{if(event.target.id==='search'){query=event.target.value;limit=24;renderCards();}});
 app.addEventListener('change',event=>{
   if(event.target.id==='state'){filter=event.target.value;limit=24;render();}
+});
+function openImport(){
+  if(account!=='admin'||!pendingImport||dialog.open)return;
+  try{edit(null,pendingImport);}catch(error){flash(error.message);}
+}
+google.script.url.getLocation(location=>{
+  const value=location.hash;
+  if(!value?.startsWith('instrument=')||value.length>8000)return;
+  try{
+    const data=JSON.parse(decodeURIComponent(value.slice('instrument='.length)));
+    if(!data||typeof data.sourceOrderId!=='string'||typeof data.code!=='string'||typeof data.name!=='string')throw Error('発送依頼の形式が無効です。');
+    pendingImport={sourceOrderId:data.sourceOrderId,code:data.code,name:data.name,platform:data.platform,method:data.method,photoUrl:safeUrl(data.photoUrl)};
+    openImport();
+  }catch(error){flash('楽器管理からの発送依頼を読み込めませんでした。');}
 });
 const savedKey=sessionStorage.getItem('shipping-production-key');
 if(savedKey)await signIn(savedKey);

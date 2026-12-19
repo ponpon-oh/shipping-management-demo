@@ -114,16 +114,28 @@ function settingsUpdate(key,version,input) {
     return {version:version+1,settings:updated};
   });
 }
+function importInstrumentOrder(key,sourceOrderId,input) {
+  const ctx=context_(key);
+  if(ctx.role!=='admin')throw Error('管理者のみ発送依頼を登録できます。');
+  const source=text_(sourceOrderId,100,true);
+  const product=text_(input.code,100,true);
+  const bytes=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,JSON.stringify(['instrument',source,product]));
+  const h=bytes.slice(0,16).map(b=>(b&255).toString(16).padStart(2,'0')).join('');
+  const id=[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20,32)].join('-');
+  return orderUpdate(key,0,{...input,id,state:'waiting'},'instrument');
+}
 function orderUpdate(key,version,input,operation) {
   const ctx=context_(key);
   const id=id_(input.id);
   return locked_(()=>{
     const record=find_(ctx.orders,id);
+    if(operation==='instrument'&&ctx.role!=='admin')throw Error('管理者のみ発送依頼を登録できます。');
+    if(operation==='instrument'&&record)return {item:view_(record.item,record.version),existing:true};
     if((record?.version??0)!==version)throw Error('別の端末でこの依頼が更新されました。同期してからやり直してください。');
     const old=record?.item;
     const action=input.state;
     let item;
-    if(operation==='edit'){
+    if(operation==='edit'||operation==='instrument'){
       if(ctx.role!=='admin')throw Error('管理者のみ発送依頼を登録・編集できます。');
       if(!old&&action!=='waiting')throw Error('初期ステータスを確認してください。');
       const store=text_(input.store,100,true),method=text_(input.method,100,true);
@@ -152,7 +164,7 @@ function orderUpdate(key,version,input,operation) {
     const result=writeOrder_(ctx,record,item);
     if(old?.qr&&item.qr!==old.qr)trash_(old.qr);
     audit_(ctx,item.code+' · '+(!old?'依頼登録':old.state===action?'依頼編集':old.state+' → '+action));
-    return result;
+    return operation==='instrument'?{item:result,existing:false}:result;
   });
 }
 function defaultRoutes_() {
