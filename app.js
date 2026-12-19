@@ -1,4 +1,4 @@
-import {stores,platforms,states,statuses,isOpen,needsQr,samples,load,save} from './data.js?v=2';
+import {stores,platforms,states,statuses,isOpen,samples,load,save} from './data.js?v=3';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -12,6 +12,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 const btn = (action,label,style='') => `<button type="button" data-action="${action}" class="${style}">${label}</button>`;
 const options = (values,current) => values.map(([value,label]) => `<option value="${esc(value)}" ${value===current?'selected':''}>${esc(label)}</option>`).join('');
 const normalize = value => value.normalize('NFKC').toLowerCase();
+const needsQr = item => isOpen(item) && item.flow.qrBy !== 'none' && !item.qr;
 const filters = {
   all:['すべて', () => true],open:['未発送すべて',isOpen],
   waiting:[states.waiting,i=>i.state==='waiting'],packed:[states.packed,i=>i.state==='packed'],
@@ -24,19 +25,25 @@ const safeUrl = value => {
   try {const url=new URL(value);return ['http:','https:'].includes(url.protocol)?url.href:'';}
   catch{return '';}
 };
-const badges = item => '<span class="badge">'+(post(item)?(item.qr?'返送QRあり':'返送QR未登録'):(item.qr?'QR登録済み':item.qrRequired?'QR未登録':'QR不要'))+'</span>';
+const badges = item => '<span class="badge">'+(item.qr?'QR登録済み':item.flow.qrBy==='none'?'QR不要':'QR未登録 · '+qrRoles[item.flow.qrBy])+'</span>';
 const defaults = () => ({places:[...stores],methods:['宅急便','宅急便コンパクト','ゆうパケット','ゆうパック','ゆうパケットポスト','ゆうパケットポストmini'],log:[]});
-let preferences = defaults();
+const qrRoles={admin:'管理者',worker:'発送担当者',none:'登録不要'};
+const defaultFlow=store=>store==='ポスト投函'?{qrBy:'worker',pack:false}:{qrBy:'admin',pack:true};
+const withFlow=item=>({...item,flow:item.flow??{...defaultFlow(item.store),...(item.qrRequired===false&&!post(item)?{qrBy:'none'}:{})}});
+const flowLabel=flow=>flow.pack?'梱包済みを経由':'直接発送済み';
+const defaultRoutes=()=>[
+  ['宅急便','宅急便コンパクト'],['宅急便','宅急便コンパクト','ゆうパケット'],['ゆうパケット','ゆうパック'],['ゆうパケットポスト','ゆうパケットポストmini']
+].flatMap((methods,index)=>methods.map(method=>({store:stores[index],method,...defaultFlow(stores[index])})));
+let preferences={...defaults(),routes:defaultRoutes()};
 function card(item){
   const actions = [];
+  if(item.flow.qrBy===role&&!['notified','cancelled'].includes(item.state))actions.push(btn('upload',item.qr?'QRを差し替え':'QRを登録'));
   if(item.qr) actions.push(btn('qr','QRコード表示',role==='worker'&&item.state==='packed'?'primary':''));
   if(role==='worker'){
-    if(item.state==='waiting'&&!post(item)) actions.push(btn('pack','梱包完了','primary'));
-    if(post(item)&&item.state!=='notified') actions.push(btn('upload',item.qr?'返送QRを差し替え':'返送QRを登録'));
-    if(item.state==='packed'||(post(item)&&isOpen(item))) actions.push(post(item)&&!item.qr ? '<button disabled>発送完了（返送QR未登録）</button>' : needsQr(item) ? '<button disabled>発送完了（QR未登録）</button>' : btn('ship','発送完了',item.qr?'':'primary'));
+    if(item.state==='waiting'&&item.flow.pack) actions.push(btn('pack','梱包完了','primary'));
+    if(item.state==='packed'||(!item.flow.pack&&isOpen(item))) actions.push(needsQr(item) ? '<button disabled>発送完了（QR未登録）</button>' : btn('ship','発送完了',item.qr?'':'primary'));
   }else if(item.state!=='cancelled'){
     actions.push(btn('edit','編集'));
-    if(!post(item))actions.push(btn('upload',item.qr?'QR差し替え':'QR登録'));
     if(item.state==='done') actions.push(btn('notify','発送通知済みにする','primary'));
     if(item.state!=='waiting') actions.push(btn('undo','状態を戻す'));
     if(isOpen(item)) actions.push(btn('cancel','キャンセル','danger'));
@@ -53,15 +60,57 @@ function render(){
   const filterKeys = role==='admin'?['all','open',...counterKeys,'notified','cancelled']:['open',...counterKeys];
   app.innerHTML = `<div class="heading"><h1>${role==='admin'?'発送管理':'発送する商品'}</h1>${role==='admin'?btn('add','＋ 発送依頼を追加','primary'):''}</div>
   <div class="stats">${counterKeys.map(key=>`<button data-action="stat" data-filter="${key}" aria-pressed="${filter===key}">${filters[key][0]}<strong>${visibleItems().filter(filters[key][1]).length}件</strong></button>`).join('')}</div>
-  <div class="filters"><input id="search" type="search" aria-label="商品名・商品IDで検索" placeholder="商品名・商品IDで検索" value="${esc(query)}"><select id="state" aria-label="発送状況">${options(filterKeys.map(key=>[key,filters[key][0]]),filter)}</select><select id="store" aria-label="発送場所">${options([['','全発送場所'],...[...new Set([...preferences.places,...items.map(i=>i.store)])].map(s=>[s,s])],storeFilter)}</select></div>
+  <div class="places" role="group" aria-label="発送先">${[['','全発送先'],...[...new Set([...preferences.places,...items.map(i=>i.store)])].map(v=>[v,v])].map(([value,label])=>'<button data-action="place" data-place="'+esc(value)+'" aria-pressed="'+(storeFilter===value)+'">'+esc(label)+'</button>').join('')}</div>
+  <div class="filters"><input id="search" type="search" aria-label="商品名・商品IDで検索" placeholder="商品名・商品IDで検索" value="${esc(query)}"><select id="state" aria-label="発送状況">${options(filterKeys.map(key=>[key,filters[key][0]]),filter)}</select></div>
   <p id="results" class="subtle" aria-live="polite"></p><div id="cards" class="cards"></div><div id="more" class="tools"></div>
   ${role==='admin'?'<div class="tools">'+btn('bulk','ダミー300件を追加')+btn('reset','デモを初期化','danger')+'</div>':''}`;
   renderCards();
 }
 function renderSettings(){
-  const list=values=>'<ul>'+values.map(value=>'<li>'+esc(value)+'</li>').join('')+'</ul>';
-  app.innerHTML='<h1>設定</h1><div class="cards"><section class="card"><h2>発送場所</h2>'+list(preferences.places)+btn('add-place','発送場所を登録','primary')+'</section><section class="card"><h2>発送方法</h2>'+list(preferences.methods)+btn('add-method','発送方法を登録','primary')+'</section></div><details class="card"><summary>操作ログ（'+preferences.log.length+'件）</summary>'+(preferences.log.length?preferences.log.map(entry=>'<div class="entry">'+esc(date.format(entry.at))+' · '+esc(entry.text)+'</div>').join(''):'<p>操作ログはありません。</p>')+'</details>';
+  const names=(key,label)=>'<section class="card"><h2>'+label+'</h2><ul class="catalog">'+preferences[key].map((value,i)=>'<li><span>'+esc(value)+'</span>'+settingButton('edit',key,i,'変更')+settingButton('delete',key,i,'削除')+'</li>').join('')+'</ul>'+settingButton('edit',key,-1,'追加')+'</section>';
+  const routes=preferences.routes.map((r,i)=>'<li><span><strong>'+esc(r.store)+' · '+esc(r.method)+'</strong><br>QR：'+qrRoles[r.qrBy]+' ／ '+flowLabel(r)+'</span>'+settingButton('edit','routes',i,'変更')+settingButton('delete','routes',i,'削除')+'</li>').join('');
+  const logs=preferences.log.map(e=>'<div class="entry">'+esc(date.format(e.at))+' · '+esc(e.text)+'</div>').join('');
+  app.innerHTML='<h1>設定</h1><div class="cards">'+names('places','発送場所')+names('methods','発送方法')+'</div><section class="card settings-routes"><h2>発送ルール</h2><p>発送場所・方法ごとにQR登録担当と進み方を設定します。</p><ul class="catalog">'+routes+'</ul>'+settingButton('edit','routes',-1,'発送ルールを追加')+'</section><details class="card settings-routes"><summary>操作ログ（'+preferences.log.length+'件）</summary>'+(logs||'<p>操作ログはありません。</p>')+'</details>';
 }
+function settingButton(action,key,index,label){
+  return '<button data-action="settings-'+action+'" data-key="'+key+'" data-index="'+index+'">'+label+'</button>';
+}
+function updateSetting(button){
+  const {key,action}=button.dataset;
+  const index=Number(button.dataset.index), list=preferences[key], entry=list[index];
+  const label={places:'発送場所',methods:'発送方法',routes:'発送ルール'}[key];
+  const field=key==='places'?'store':'method';
+  const persist=(changes,text)=>commit(items,text,true,text,{...preferences,...changes});
+  if(action==='settings-delete'){
+    const title=key==='routes'?entry.store+' · '+entry.method:entry;
+    const changes={[key]:list.filter((_,i)=>i!==index)};
+    if(key!=='routes')changes.routes=preferences.routes.filter(route=>route[field]!==entry);
+    confirmAction(label+'を削除','<p>'+esc(title)+'</p><p>新規依頼の選択肢と対応ルールから外します。登録済みの依頼には保存時の設定が残ります。</p>','削除する',()=>persist(changes,label+'を削除 — '+title));
+    return;
+  }
+  const replace=value=>index<0?[...list,value]:list.map((v,i)=>i===index?value:v);
+  if(key==='routes'){
+    if(!preferences.places.length||!preferences.methods.length)throw Error('先に発送場所と発送方法を登録してください。');
+    const current=entry??defaultFlow(preferences.places[0]);
+    const fields=formFields([['発送場所','store',entry?.store,preferences.places],['発送方法','method',entry?.method,preferences.methods]]);
+    show(entry?'発送ルールを変更':'発送ルールを追加','<form>'+fields+'<label>QR登録担当<select name="qrBy">'+options(Object.entries(qrRoles),current.qrBy)+'</select></label><label>ステータスの進み方<select name="pack">'+options([['yes','梱包待ち → 梱包済み → 発送済み'],['no','梱包待ち → 発送済み']],current.pack?'yes':'no')+'</select></label><button class="primary" type="submit">保存する</button></form>');
+    handleForm(form=>{
+      const values=Object.fromEntries(new FormData(form));
+      if(list.some((r,i)=>i!==index&&r.store===values.store&&r.method===values.method))throw Error('この組み合わせはすでに登録されています。');
+      const route={...values,pack:values.pack==='yes'};
+      return persist({routes:replace(route)},'発送ルールを保存 — '+route.store+' · '+route.method);
+    });
+    return;
+  }
+  show(label+(entry?'を変更':'を追加'),'<form><label>'+label+'<input name="value" value="'+esc(entry)+'" required maxlength="100"></label><button class="primary" type="submit">保存する</button></form>');
+  handleForm(form=>{
+    const value=form.elements.value.value.trim();
+    if(!value||list.some((v,i)=>i!==index&&v===value))throw Error('未登録の名称を入力してください。');
+    const routes=entry?preferences.routes.map(r=>r[field]===entry?{...r,[field]:value}:r):preferences.routes;
+    return persist({[key]:replace(value),routes},label+'を保存 — '+value);
+  });
+}
+
 function renderCards(){
   const search = normalize(query.trim());
   const found = visibleItems().filter(item=>filters[filter][1](item)&&(!storeFilter||storeFilter===item.store)&&normalize(item.code+' '+item.name).includes(search));
@@ -83,15 +132,34 @@ function itemInfo(item){return `<p>${esc(item.name)} · ${esc(item.code)}<br>${e
 function formFields(fields){return fields.map(([label,name,value,choices])=>`<label>${label}${choices?`<select name="${name}">${options(choices.map(s=>[s,s]),value)}</select>`:`<input name="${name}" value="${esc(value)}" maxlength="${name==='photoUrl'?2048:100}" ${['code','name','method'].includes(name)?'required':''}>`}</label>`).join('');}
 function edit(item){
   const x=item||{};
+  if(!item&&!preferences.routes.length)throw Error('先に設定で発送ルールを登録してください。');
+  const locations=[...new Set([...preferences.routes.map(r=>r.store),...(x.store?[x.store]:[])])];
   show(item?'発送依頼を編集':'発送依頼を追加',`<form id="edit-form">
-  ${formFields([['商品ID','code',x.code],['商品名','name',x.name],['販売先','platform',x.platform??platforms[0],platforms],['発送場所','store',x.store??preferences.places[0],[...new Set([...preferences.places,...(x.store?[x.store]:[])])]],['発送方法','method',x.method??preferences.methods[0],[...new Set([...preferences.methods,...(x.method?[x.method]:[])])]],['商品写真URL（任意）','photoUrl',x.photoUrl],['保管場所（任意）','location',x.location]])}
-  <label class="check"><input type="checkbox" name="qrRequired" ${x.qrRequired!==false?'checked':''}>QRコードを使う</label>
+  ${formFields([['商品ID','code',x.code],['商品名','name',x.name],['販売先','platform',x.platform??platforms[0],platforms],['発送場所','store',x.store,locations],['発送方法','method',x.method,[]],['商品写真URL（任意）','photoUrl',x.photoUrl],['保管場所（任意）','location',x.location]])}
+  <p id="flow-preview" class="subtle"></p>
   <label>発送メモ（任意）<textarea name="instructions" maxlength="1000" rows="2">${esc(x.instructions)}</textarea></label>
   <button class="primary" type="submit">保存する</button></form>`);
+  const place=dialog.querySelector('[name=store]');
+  const method=dialog.querySelector('[name=method]');
+  const selectedFlow=()=>item&&place.value===item.store&&method.value===item.method?item.flow:preferences.routes.find(r=>r.store===place.value&&r.method===method.value);
+  const showFlow=()=>{const flow=selectedFlow();dialog.querySelector('#flow-preview').textContent=flow?'QR：'+qrRoles[flow.qrBy]+' ／ '+flowLabel(flow):'';};
+  const updateMethods=()=>{
+    const choices=preferences.routes.filter(r=>r.store===place.value).map(r=>r.method);
+    if(item&&item.store===place.value)choices.push(item.method);
+    method.innerHTML=options([...new Set(choices)].map(v=>[v,v]),item?.store===place.value?item.method:undefined);
+    showFlow();
+  };
+  place.addEventListener('change',updateMethods);
+  method.addEventListener('change',showFlow);
+  if(item&&!isOpen(item)){place.disabled=true;method.disabled=true;}
+  updateMethods();
   handleForm(async form=>{
     const values=Object.fromEntries([...new FormData(form)].map(([key,value])=>[key,value.trim()]));
+    values.store=place.value;values.method=method.value;
     if(!values.code||!values.name||!values.method) throw Error('商品ID・商品名・発送方法を入力してください。');
-    values.qrRequired=form.elements.qrRequired.checked;
+    const flow=selectedFlow();
+    if(!flow)throw Error('選択した組み合わせの発送ルールを設定してください。');
+    values.flow={qrBy:flow.qrBy,pack:flow.pack};
     if(values.photoUrl&&!safeUrl(values.photoUrl))throw Error('写真URLは http:// または https:// で始めてください。');
     const changedRoute=item&&(item.store!==values.store||item.method!==values.method);
     const next=item ? {...item,...values,qr:changedRoute?null:item.qr,state:changedRoute&&item.state==='packed'?'waiting':item.state} : {...values,id:crypto.randomUUID(),created:Date.now(),state:'waiting',qr:null};
@@ -157,21 +225,16 @@ async function action(event){
   const item=items.find(i=>i.id===button.closest('[data-id]')?.dataset.id);
   if(name==='stat'){filter=button.dataset.filter;limit=24;render();app.querySelector(`[data-filter="${filter}"]`).focus();return;}
   if(name==='more'){limit+=24;renderCards();return;}
-  if(name==='add-place'||name==='add-method'){
-    const key=name==='add-place'?'places':'methods';
-    const label=key==='places'?'発送場所':'発送方法';
-    show(label+'を登録','<form><label>'+label+'<input name="value" required maxlength="100"></label><button class="primary" type="submit">登録する</button></form>');
-    handleForm(async form=>{
-      const value=form.elements.value.value.trim();
-      if(!value||preferences[key].includes(value))throw Error('未登録の名称を入力してください。');
-      await commit(items,label+'を登録しました',true,label+'を登録 — '+value,{...preferences,[key]:[...preferences[key],value]});
-    });
-    return;
+  if(name==='place'){
+    storeFilter=button.dataset.place;limit=24;
+    for(const choice of app.querySelectorAll('[data-action=place]'))choice.setAttribute('aria-pressed',String(choice===button));
+    renderCards();return;
   }
+  if(name.startsWith('settings-')){updateSetting(button);return;}
   if(name==='add'){edit();return;}
   if(name==='reset'){
     confirmAction('デモを初期化','このブラウザーの発送依頼・画像・設定・操作ログを消去し、サンプル6件に戻します。','初期化する',async()=>{
-      await commit(samples(),'初期化しました',true,'',defaults());filter='all';limit=24;query='';storeFilter='';render();
+      await commit(samples().map(withFlow),'初期化しました',true,'',{...defaults(),routes:defaultRoutes()});filter='all';limit=24;query='';storeFilter='';render();
     });
     return;
   }
@@ -183,29 +246,35 @@ async function action(event){
         platform:platforms[i%3],store:stores[i%3],method:'宅急便',location:`棚 ${i%10+1}`,instructions:'',state:statuses[i%4],
         qrRequired:true,qr:i%5===0?null:'demo-qr.svg',created:group
       }));
-      await commit([...extra,...items],'ダミー300件を追加しました');filter='all';query='';storeFilter='';limit=24;render();
+      await commit([...extra.map(withFlow),...items],'ダミー300件を追加しました');filter='all';query='';storeFilter='';limit=24;render();
     });
     return;
   }
   if(!item)return;
   if(name==='edit'){edit(item);return;}
   if(name==='qr'){image(item);return;}
-  if(name==='upload'){upload(item);return;}
+  if(name==='upload'&&item.flow.qrBy===role){upload(item);return;}
   if(name==='undo'){
-    const previous=post(item)&&item.state==='done'?'waiting':statuses[statuses.indexOf(item.state)-1];
+    const previous=!item.flow.pack&&item.state==='done'?'waiting':statuses[statuses.indexOf(item.state)-1];
     if(previous)confirmAction('状態を戻す',`${itemInfo(item)}<p>「${states[previous]}」に戻します。</p>`,'状態を戻す',()=>put({...item,state:previous},'状態を戻しました'));
     return;
   }
-  if(name==='ship'&&(needsQr(item)||(post(item)&&!item.qr))){flash(post(item)?'先に返送QRを登録してください':'先に管理者がQR画像を登録してください');return;}
+  if(name==='ship'&&needsQr(item)){flash('先に'+qrRoles[item.flow.qrBy]+'がQR画像を登録してください');return;}
   const [next,title,label]=transitions[name];
   if(name==='pack'){await put({...item,state:next},'梱包済みにしました');return;}
-  const prompt=name==='notify'?'販売サイトで発送通知を送信済みですか？':name==='ship'?(post(item)?'この商品をポストに投函しましたか？':'コンビニでこの商品の発送を受け付けてもらいましたか？'):'この発送依頼をキャンセルしますか？';
+  const prompt=name==='notify'?'販売サイトで発送通知を送信済みですか？':name==='ship'?(post(item)?'この商品をポストに投函しましたか？':'この商品の発送は完了しましたか？'):'この発送依頼をキャンセルしますか？';
   confirmAction(title,`${itemInfo(item)}<p>${prompt}</p>`,label,()=>put({...item,state:next},`${states[next]}にしました`));
 }
 try{
   const stored=await load();
-  items=Array.isArray(stored)?stored:stored?.items??samples();
-  if(stored?.settings)preferences=stored.settings;
+  items=(Array.isArray(stored)?stored:stored?.items??samples()).map(withFlow);
+  if(stored?.settings){
+    preferences={...preferences,...stored.settings};
+    if(!stored.settings.routes){
+      const routes=[...preferences.routes,...items.map(item=>({store:item.store,method:item.method,...defaultFlow(item.store)}))];
+      preferences.routes=routes.filter((route,index)=>routes.findIndex(r=>r.store===route.store&&r.method===route.method)===index);
+    }
+  }
   if(!stored)await save({items,settings:preferences});
   roles.forEach(name=>document.querySelector('#'+name).addEventListener('click',()=>{
     if(role===name||saving)return;
@@ -216,7 +285,6 @@ try{
   app.addEventListener('input',event=>{if(event.target.id==='search'){query=event.target.value;limit=24;renderCards();}});
   app.addEventListener('change',event=>{
     if(event.target.id==='state'){filter=event.target.value;render();}
-    if(event.target.id==='store'){storeFilter=event.target.value;}
     limit=24;renderCards();
   });
   render();

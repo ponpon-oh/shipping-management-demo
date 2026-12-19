@@ -4,7 +4,6 @@ export const states = {waiting:'梱包待ち',packed:'梱包済み',done:'発送
 export const statuses = ['waiting','packed','done','notified'];
 export const isShipped = item => ['done','notified'].includes(item.state);
 export const isOpen = item => ['waiting','packed'].includes(item.state);
-export const needsQr = item => isOpen(item) && item.qrRequired && !item.qr && item.store !== 'ポスト投函';
 export function samples(){
   return [
     ['A-1024','BOSS BD-2',0,0,'waiting','宅急便コンパクト','棚 A・上段','元箱を緩衝材で包んでください。'],
@@ -42,3 +41,4 @@ export async function save(items){
     transaction.onabort = () => reject(transaction.error);
   });
 }
+
