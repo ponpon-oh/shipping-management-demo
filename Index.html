@@ -1,13 +1,31 @@
-import {stores,platforms,states,statuses,isOpen,samples,load,save} from './data.js?v=3';
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>発送管理</title><style>*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#13243a;font:16px/1.55 system-ui,sans-serif}header{background:white;border-bottom:1px solid #dce4ea}.bar,main{max-width:1120px;margin:auto;padding:14px 20px}.bar,.heading,.line,.actions,nav,.filters,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bar,.heading{justify-content:space-between}.brand{font-weight:850;color:#13243a;text-decoration:none;font-size:1.28rem}.brand small,.badge{background:#e9f1fa;border-radius:999px;padding:3px 9px;font-size:.8rem}.notice{background:#fff7df;border:1px solid #ead9a3;padding:10px 14px;border-radius:10px;font-size:.88rem}h1,h2,p{margin:0 0 10px}h1{font-size:clamp(1.55rem,4vw,2rem)}h2{font-size:1.2rem;overflow-wrap:anywhere}button,input,select,textarea{font:inherit}button,input,select,textarea{border:1px solid #aabac9;border-radius:9px;background:white;color:inherit;padding:8px 12px;min-height:44px}button{cursor:pointer;font-weight:700}button:hover{border-color:#126165}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #306bba;outline-offset:2px}button[aria-pressed=true],.primary{color:white;background:#126165;border-color:#126165}.danger{color:#9d2323}button:disabled{opacity:.55;cursor:default}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.stats button{text-align:left;font-size:.85rem;padding:8px}.stats strong{display:block;font-size:1.45rem}.filters{margin:12px 0}.filters input{flex:1;min-width:185px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:12px}.card,.empty{background:white;border:1px solid #dce4ea;border-radius:14px;padding:16px}.card{min-width:0;overflow-wrap:anywhere}.subtle{color:#455c73;font-size:.88rem}.badges,.actions{margin-top:10px}.waiting{background:#fff0c7;color:#674500}.packed{background:#d9eefb;color:#164467}.done,.notified{background:#d8f1e7;color:#07523d}.cancelled{background:#eceff3;color:#4d4f55}.instructions{white-space:pre-wrap;background:#f2f6fa;padding:8px;border-radius:8px;margin-top:8px}.tools{margin-top:16px}dialog{border:0;border-radius:15px;padding:18px;width:min(94vw,540px);max-height:90dvh;color:inherit}dialog::backdrop{background:#112238a8}dialog img{display:block;max-width:100%;max-height:62dvh;object-fit:contain;margin:10px auto}dialog form{display:grid;gap:10px}label{display:grid;gap:3px;font-weight:650}label input,label select,label textarea{width:100%;font-weight:400}.check{display:flex;align-items:center;gap:8px}.check input{width:22px}.entry{border-top:1px solid #dce4ea;padding:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#9d2323}#status:not(:empty){position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#13243a;color:white;padding:10px 18px;border-radius:8px;width:max-content;max-width:90vw;pointer-events:none}@media(max-width:600px){.bar,main{padding:10px 12px}.bar nav{width:100%}.bar nav button,.actions button{flex:1}.stats button{font-size:.78rem}.filters select{flex:1}.card{padding:13px}}
+.photo{font-size:.875rem;margin:-3px 0 8px}.photo a{color:#12558c}.card details,details.card{margin-top:12px}summary{min-height:38px;cursor:pointer;font-weight:700}
+
+.places{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.places button{flex:none}.catalog{list-style:none;padding:0;margin:0 0 12px}.catalog li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #dce4ea}.catalog li span{flex:1;overflow-wrap:anywhere}.settings-routes{margin-top:12px}@media(max-width:767px){.cards{grid-template-columns:minmax(0,1fr)}}
+#cards{grid-template-columns:minmax(0,1fr)}
+
+[hidden]{display:none!important}#login{max-width:400px;margin:30px auto;display:grid;gap:12px}#shell .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}</style></head>
+<body><header><div class="bar"><strong class="brand">発送管理</strong><nav hidden aria-label="画面切り替え"><button id="admin">管理者</button><button id="settings">設定</button></nav></div></header>
+<main><form id="login" class="card"><h1>発送管理にログイン</h1><label>合言葉<input name="key" type="password" autocomplete="current-password" required maxlength="64"></label><button type="submit" class="primary">ログイン</button><p role="alert" class="error"></p></form>
+<section id="shell" hidden><div class="toolbar"><strong id="actor"></strong><button id="sync">最新にする</button><button id="logout">ログアウト</button><span id="sync-status" class="subtle" aria-live="polite"></span></div><div id="app"></div></section></main>
+<div id="status" role="status"></div><dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<script type="module">const stores = ['セブンイレブン','ファミリーマート','ローソン','ポスト投函'];
+const platforms = ['メルカリ','メルカリShops','ヤフオク','その他'];
+const states = {waiting:'梱包待ち',packed:'梱包済み',done:'発送済み',notified:'フリマサイト発送通知済み',cancelled:'キャンセル'};
+const statuses = ['waiting','packed','done','notified'];
+const isShipped = item => ['done','notified'].includes(item.state);
+const isOpen = item => ['waiting','packed'].includes(item.state);
+
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const notice = document.querySelector('#status');
-const roles = ['worker','admin','settings'];
+const roles = ['admin','settings'];
 const date = new Intl.DateTimeFormat('ja-JP',{dateStyle:'short',timeStyle:'short'});
-let items, role = sessionStorage.getItem('shipping-role') === 'admin' ? 'admin' : 'worker';
+let items=[], role='worker', account=null, key='', settingsVersion=0, refreshInProgress=false, writeSequence=0;
 let filter = role === 'admin' ? 'all' : 'open', storeFilter = '', query = '', limit = 24;
-let saving = false, imageUrl, noticeTimer;
+let saving = false, noticeTimer;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn = (action,label,style='') => `<button type="button" data-action="${action}" class="${style}">${label}</button>`;
 const options = (values,current) => values.map(([value,label]) => `<option value="${esc(value)}" ${value===current?'selected':''}>${esc(label)}</option>`).join('');
@@ -54,7 +72,12 @@ function card(item){
 }
 function visibleItems(){return items.filter(item=>role==='admin'||item.state!=='cancelled');}
 function render(){
-  for(const name of roles) document.querySelector('#'+name).setAttribute('aria-pressed',String(role===name));
+  for(const name of roles){
+    const tab=document.querySelector('#'+name);
+    tab.hidden=account!=='admin';
+    tab.setAttribute('aria-pressed',String(role===name));
+  }
+  document.querySelector('#actor').textContent=account==='admin'?'管理者':'発送担当者';
   if(role==='settings'){renderSettings();return;}
   const counterKeys = role==='admin'?['waiting','packed','done','qr','notification']:['waiting','packed','done'];
   const filterKeys = role==='admin'?['all','open',...counterKeys,'notified','cancelled']:['open',...counterKeys];
@@ -63,7 +86,7 @@ function render(){
   <div class="places" role="group" aria-label="発送先">${[['','全発送先'],...[...new Set([...preferences.places,...items.map(i=>i.store)])].map(v=>[v,v])].map(([value,label])=>'<button data-action="place" data-place="'+esc(value)+'" aria-pressed="'+(storeFilter===value)+'">'+esc(label)+'</button>').join('')}</div>
   <div class="filters"><input id="search" type="search" aria-label="商品名・商品IDで検索" placeholder="商品名・商品IDで検索" value="${esc(query)}"><select id="state" aria-label="発送状況">${options(filterKeys.map(key=>[key,filters[key][0]]),filter)}</select></div>
   <p id="results" class="subtle" aria-live="polite"></p><div id="cards" class="cards"></div><div id="more" class="tools"></div>
-  ${role==='admin'?'<div class="tools">'+btn('bulk','ダミー300件を追加')+btn('reset','デモを初期化','danger')+'</div>':''}`;
+`;
   renderCards();
 }
 function renderSettings(){
@@ -163,7 +186,7 @@ function edit(item){
     if(values.photoUrl&&!safeUrl(values.photoUrl))throw Error('写真URLは http:// または https:// で始めてください。');
     const changedRoute=item&&(item.store!==values.store||item.method!==values.method);
     const next=item ? {...item,...values,qr:changedRoute?null:item.qr,state:changedRoute&&item.state==='packed'?'waiting':item.state} : {...values,id:crypto.randomUUID(),created:Date.now(),state:'waiting',qr:null};
-    await put(next,item?'発送依頼を更新しました':'発送依頼を追加しました');
+    await put(next,item?'発送依頼を更新しました':'発送依頼を追加しました','edit');
     if(!item){filter='all';storeFilter='';query='';limit=24;render();}
   });
 }
@@ -179,39 +202,74 @@ function handleForm(handler){
     finally{submit.disabled=false;}
   });
 }
-async function commit(next,text,close=true,entry='',settings=preferences){
-  saving=true;
-  const updated=entry?{...settings,log:[{at:Date.now(),text:entry},...settings.log]}:settings;
-  try{await save({items:next,settings:updated});}
-  catch{throw Error('端末に保存できませんでした。空き容量やブラウザー設定を確認してください。');}
-  finally{saving=false;}
-  items=next;preferences=updated;
-  if(close&&dialog.open)dialog.close();
+function call(method,...args){
+  return new Promise((resolve,reject)=>{
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(error=>reject(Error(error.message||'通信に失敗しました。')))[method](key,...args);
+  });
+}
+function didSave(text){
+  if(dialog.open)dialog.close();
   render();
   flash(text);
 }
-const put=(item,text,close)=>commit([item,...items.filter(i=>i.id!==item.id)].sort((a,b)=>b.created-a.created),text,close,item.code+' '+item.name+' — '+text);
+async function updating(task){
+  saving=true;writeSequence++;
+  try{await task();}finally{saving=false;}
+}
+async function commit(next,text,close=true,entry='',settings=preferences){
+  await updating(async()=>{
+    const response=await call('settingsUpdate',settingsVersion,{places:settings.places,methods:settings.methods,routes:settings.routes});
+    settingsVersion=response.version;
+    preferences={...preferences,...response.settings,log:[{at:Date.now(),text},...preferences.log]};
+    if(close)didSave(text);
+  });
+}
+function acceptItem(item,text){
+  items=[item,...items.filter(i=>i.id!==item.id)].sort((a,b)=>b.created-a.created);
+  didSave(text);
+}
+async function put(item,text,operation='transition'){
+  await updating(async()=>acceptItem(await call('orderUpdate',item.version??0,item,operation),text));
+}
 function confirmAction(title,body,label,handler){
   show(title,`<form><div>${body}</div><button type="submit" class="primary">${label}</button></form>`);
   handleForm(handler);
 }
 function upload(item){
-  show(post(item)?'管理者に渡す返送QRを登録':'QRコード画像を登録',`${itemInfo(item)}<form><label>練習用の画像（PNG／JPEG／WebP・15 MBまで）<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required></label><button class="primary" type="submit">画像を保存する</button></form>`);
+  show(item.flow.qrBy==='worker'?'管理者に渡すQRを登録':'発送担当者に渡すQRを登録',`${itemInfo(item)}<form><label>QR画像（PNG／JPEG／WebP・5 MBまで）<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required></label><button class="primary" type="submit">画像を保存する</button></form>`);
   handleForm(async form=>{
     const file=form.elements.image.files[0];
-    if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>15000000) throw Error('15 MB以下のPNG、JPEG、WebP画像を選んでください。');
+    if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5000000) throw Error('5 MB以下のPNG、JPEG、WebP画像を選んでください。');
     try{const bitmap=await createImageBitmap(file);bitmap.close();}
     catch{throw Error('画像を開けませんでした。別の画像を選んでください。');}
-    await put({...item,qr:file},post(item)?'返送QRを登録しました':'QR画像を保存しました');
+    await updating(async()=>{
+      const base64=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+        reader.onerror=()=>reject(Error('画像を読み込めませんでした。'));
+        reader.readAsDataURL(file);
+      });
+      acceptItem(await call('qrUpload',item.id,item.version,file.type,base64),'QR画像を保存しました');
+    });
   });
 }
-function image(item){
-  imageUrl=typeof item.qr==='string'?null:URL.createObjectURL(item.qr);
-  show(post(item)?'ポスト投函の返送QR':'発送用QRコード',`${itemInfo(item)}<img src="${esc(imageUrl||item.qr)}" alt="練習用の発送QR画像"><p class="subtle">練習用です。実際の発送には使えません。</p>`);
+async function image(item){
+  show('発送用QRコード',itemInfo(item)+'<p role="status">画像を読み込み中…</p>');
+  const heading=dialog.querySelector('#dialog-title');
+  try{
+    const result=await call('qrRead',item.id);
+    if(!dialog.open||!heading.isConnected)return;
+    if(!['image/png','image/jpeg','image/webp'].includes(result.mime))throw Error('画像形式が正しくありません。');
+    const img=document.createElement('img');
+    img.alt='発送用QRコード';
+    img.src='data:'+result.mime+';base64,'+result.base64;
+    dialog.querySelector('[role=status]').replaceWith(img);
+  }catch(error){
+    if(heading.isConnected){dialog.querySelector('[role=status]').textContent='';dialog.querySelector('.error').textContent=error.message;}
+  }
 }
 dialog.addEventListener('click',event=>{if(event.target.closest('[data-action=close]')&&!saving)dialog.close();});
 dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
-dialog.addEventListener('close',()=>{if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=null;});
 const transitions={
   pack:['packed','梱包完了','梱包完了にする'],
   ship:['done','発送完了の確認','発送完了にする'],
@@ -232,24 +290,6 @@ async function action(event){
   }
   if(name.startsWith('settings-')){updateSetting(button);return;}
   if(name==='add'){edit();return;}
-  if(name==='reset'){
-    confirmAction('デモを初期化','このブラウザーの発送依頼・画像・設定・操作ログを消去し、サンプル6件に戻します。','初期化する',async()=>{
-      await commit(samples().map(withFlow),'初期化しました',true,'',{...defaults(),routes:defaultRoutes()});filter='all';limit=24;query='';storeFilter='';render();
-    });
-    return;
-  }
-  if(name==='bulk'){
-    confirmAction('ダミー300件を追加','検索や絞り込みを試すための架空の商品を追加します。','300件を追加する',async()=>{
-      const group=Date.now();
-      const extra=Array.from({length:300},(_,i)=>({
-        id:crypto.randomUUID(),code:`D-${group}-${String(i+1).padStart(3,'0')}`,name:`練習用商品 ${String(i+1).padStart(3,'0')}`,
-        platform:platforms[i%3],store:stores[i%3],method:'宅急便',location:`棚 ${i%10+1}`,instructions:'',state:statuses[i%4],
-        qrRequired:true,qr:i%5===0?null:'demo-qr.svg',created:group
-      }));
-      await commit([...extra.map(withFlow),...items],'ダミー300件を追加しました');filter='all';query='';storeFilter='';limit=24;render();
-    });
-    return;
-  }
   if(!item)return;
   if(name==='edit'){edit(item);return;}
   if(name==='qr'){image(item);return;}
@@ -265,32 +305,71 @@ async function action(event){
   const prompt=name==='notify'?'販売サイトで発送通知を送信済みですか？':name==='ship'?(post(item)?'この商品をポストに投函しましたか？':'この商品の発送は完了しましたか？'):'この発送依頼をキャンセルしますか？';
   confirmAction(title,`${itemInfo(item)}<p>${prompt}</p>`,label,()=>put({...item,state:next},`${states[next]}にしました`));
 }
-try{
-  const stored=await load();
-  items=(Array.isArray(stored)?stored:stored?.items??samples()).map(withFlow);
-  if(stored?.settings){
-    preferences={...preferences,...stored.settings};
-    if(!stored.settings.routes){
-      const routes=[...preferences.routes,...items.map(item=>({store:item.store,method:item.method,...defaultFlow(item.store)}))];
-      preferences.routes=routes.filter((route,index)=>routes.findIndex(r=>r.store===route.store&&r.method===route.method)===index);
-    }
+const login=document.querySelector('#login');
+const shell=document.querySelector('#shell');
+const syncStatus=document.querySelector('#sync-status');
+function useSnapshot(result){
+  items=result.items.sort((a,b)=>b.created-a.created);
+  if(result.role==='admin'){
+    settingsVersion=result.version;
+    preferences={...defaults(),routes:defaultRoutes(),...result.settings,log:result.log};
   }
-  if(!stored)await save({items,settings:preferences});
-  roles.forEach(name=>document.querySelector('#'+name).addEventListener('click',()=>{
-    if(role===name||saving)return;
-    role=name;if(role!=='settings')sessionStorage.setItem('shipping-role',role);
-    filter=role==='admin'?'all':'open';query='';storeFilter='';limit=24;render();
-  }));
-  app.addEventListener('click',event=>action(event).catch(error=>flash(error.message)));
-  app.addEventListener('input',event=>{if(event.target.id==='search'){query=event.target.value;limit=24;renderCards();}});
-  app.addEventListener('change',event=>{
-    if(event.target.id==='state'){filter=event.target.value;render();}
-    limit=24;renderCards();
-  });
-  render();
-}catch{
-  app.textContent='端末の保存領域を開けませんでした。通常のブラウザー画面で開き直してください。';
-}finally{app.removeAttribute('aria-busy');}
-
-
-
+}
+async function sync(manual=false){
+  if(!account||saving||refreshInProgress||dialog.open)return;
+  const sequence=writeSequence, activeKey=key;
+  refreshInProgress=true;
+  try{
+    const result=await call('snapshot');
+    if(account&&activeKey===key&&sequence===writeSequence&&!saving&&!dialog.open){
+      const update=JSON.stringify(items)!==JSON.stringify(result.items)||settingsVersion!==(result.version??settingsVersion)||JSON.stringify(preferences.log)!==JSON.stringify(result.log??preferences.log);
+      useSnapshot(result);
+      if(update&&document.activeElement?.id!=='search')render();
+      else if(update&&role!=='settings')renderCards();
+      syncStatus.textContent='同期 '+date.format(Date.now());
+    }
+  }catch(error){if(account)syncStatus.textContent='同期できませんでした。再試行してください。';}
+  finally{refreshInProgress=false;}
+  if(manual)flash(syncStatus.textContent);
+}
+function signOut(){
+  account=null;key='';items=[];sessionStorage.removeItem('shipping-production-key');
+  if(dialog.open)dialog.close();app.replaceChildren();shell.hidden=true;
+  document.querySelector('nav').hidden=true;
+  login.hidden=false;login.elements.key.value='';login.elements.key.focus();
+}
+async function signIn(value){
+  key=value.trim().toLowerCase();
+  try{
+    const result=await call('snapshot');
+    account=result.role;role=account;filter=role==='admin'?'all':'open';
+    query='';storeFilter='';limit=24;
+    useSnapshot(result);
+    sessionStorage.setItem('shipping-production-key',key);
+    login.hidden=true;shell.hidden=false;document.querySelector('nav').hidden=false;
+    login.elements.key.value='';
+    syncStatus.textContent='同期 '+date.format(Date.now());
+    render();
+  }catch(error){key='';login.querySelector('[role=alert]').textContent=error.message;}
+}
+login.addEventListener('submit',async event=>{
+  event.preventDefault();const button=login.querySelector('button');
+  button.disabled=true;login.querySelector('[role=alert]').textContent='';
+  try{await signIn(login.elements.key.value);}finally{button.disabled=false;}
+});
+document.querySelector('#logout').addEventListener('click',()=>{if(!saving)signOut();});
+document.querySelector('#sync').addEventListener('click',()=>sync(true));
+roles.forEach(name=>document.querySelector('#'+name).addEventListener('click',()=>{
+  if(account!=='admin'||role===name||saving)return;
+  role=name;filter=role==='admin'?'all':'open';query='';storeFilter='';limit=24;render();
+}));
+app.addEventListener('click',event=>action(event).catch(error=>flash(error.message)));
+app.addEventListener('input',event=>{if(event.target.id==='search'){query=event.target.value;limit=24;renderCards();}});
+app.addEventListener('change',event=>{
+  if(event.target.id==='state'){filter=event.target.value;limit=24;render();}
+});
+const savedKey=sessionStorage.getItem('shipping-production-key');
+if(savedKey)await signIn(savedKey);
+setInterval(()=>{if(!document.hidden)sync();},15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
+</script></body></html>

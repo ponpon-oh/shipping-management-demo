@@ -1,0 +1,203 @@
+const LIMIT_IMAGE = 5000000;
+const MIME = ['image/png','image/jpeg','image/webp'];
+const STATE = ['waiting','packed','done','notified','cancelled'];
+const TS = () => Date.now();
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('発送管理')
+    .addMetaTag('viewport','width=device-width, initial-scale=1');
+}
+
+// Run once from the Apps Script editor. A trailing underscore prevents browser RPC calls.
+function provision_() {
+  return locked_(() => {
+    const props = PropertiesService.getScriptProperties();
+    if (!props.getProperty('ORDERS_DB')) {
+      const book = SpreadsheetApp.create('発送管理｜本番データ');
+      book.getSheets()[0].setName('発送依頼').appendRow(['ID','更新番号','依頼データ']);
+      book.insertSheet('設定').appendRow([0,'']);
+      book.insertSheet('更新履歴').appendRow(['日時','担当','操作']);
+      props.setProperty('ORDERS_DB', book.getId());
+    }
+    if (!props.getProperty('QR_FOLDER')) {
+      props.setProperty('QR_FOLDER', DriveApp.createFolder('発送管理｜非公開QR画像').getId());
+    }
+    ['ADMIN_KEY','WORKER_KEY'].forEach(name => {
+      if (!props.getProperty(name)) {
+        props.setProperty(name, Utilities.getUuid().replace(/-/g,'') + Utilities.getUuid().replace(/-/g,'').slice(0,8));
+      }
+    });
+  });
+}
+function locked_(action) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw Error('他の更新が処理中です。再試行してください。');
+  try { return action(); } finally { try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); } }
+}
+function context_(key) {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('ORDERS_DB') || !props.getProperty('QR_FOLDER')) throw Error('管理者による初期設定が必要です。');
+  if (typeof key !== 'string' || !/^[a-z0-9]{40}$/.test(key)) throw Error('合言葉が正しくありません。');
+  const role = key === props.getProperty('ADMIN_KEY') ? 'admin' : key === props.getProperty('WORKER_KEY') ? 'worker' : null;
+  if (!role) throw Error('合言葉が正しくありません。');
+  const book = SpreadsheetApp.openById(props.getProperty('ORDERS_DB'));
+  return {role,orders:book.getSheetByName('発送依頼'),settings:book.getSheetByName('設定'),log:book.getSheetByName('更新履歴'),folder:props.getProperty('QR_FOLDER')};
+}
+function view_(item,revision) {
+  return {...item,qr:item.qr ? true : null,version:revision};
+}
+function rows_(sheet) {
+  const count=sheet.getLastRow()-1;
+  return count>0 ? sheet.getRange(2,1,count,3).getValues() : [];
+}
+function find_(sheet,id) {
+  const count=sheet.getLastRow()-1;
+  if(count<1)return null;
+  const hit=sheet.getRange(2,1,count,1).createTextFinder(id).matchEntireCell(true).findNext();
+  if(!hit)return null;
+  const [,version,json]=sheet.getRange(hit.getRow(),1,1,3).getValues()[0];
+  return {row:hit.getRow(),version,item:JSON.parse(json)};
+}
+function text_(value,size,required) {
+  if(typeof value!=='string'||value.length>size||(required&&!value.trim())) throw Error('入力内容を見直してください。');
+  return value.trim();
+}
+function id_(id) {
+  if(typeof id!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))throw Error('発送依頼が見つかりません。');
+  return id;
+}
+function settings_(ctx) {
+  const [version,json] = ctx.settings.getRange(1,1,1,2).getValues()[0];
+  return {version,settings:json ? JSON.parse(json):null};
+}
+function audit_(ctx,message) {
+  try { ctx.log.appendRow([TS(),ctx.role,' '+message]); } catch (error) { console.warn('発送管理の履歴を書き込めませんでした'); }
+}
+function snapshot(key) {
+  const ctx=context_(key);
+  return locked_(() => {
+    const settings=settings_(ctx);
+    const items=rows_(ctx.orders).map(([,version,json])=>view_(JSON.parse(json),version))
+      .filter(item=>ctx.role==='admin'||item.state!=='cancelled');
+    if(ctx.role!=='admin')return {role:ctx.role,items};
+    const end=ctx.log.getLastRow();
+    const start=Math.max(2,end-299);
+    const log=end>=start?ctx.log.getRange(start,1,end-start+1,3).getValues().reverse().map(([at,role,text])=>({at,text:(role==='admin'?'管理者':'発送担当者')+' · '+text.trim()})):[];
+    return {role:ctx.role,items,...settings,log};
+  });
+}
+function settingsUpdate(key,version,input) {
+  const ctx=context_(key);
+  if(ctx.role!=='admin')throw Error('管理者のみ設定を変更できます。');
+  return locked_(()=>{
+    const existing=settings_(ctx);
+    if(existing.version!==version)throw Error('別の端末で設定が更新されました。同期してからやり直してください。');
+    const catalog=values=>{
+      if(!Array.isArray(values)||values.length>100)throw Error('選択肢は100件まで登録できます。');
+      const clean=values.map(v=>text_(v,100,true));
+      if(new Set(clean).size!==clean.length)throw Error('選択肢が重複しています。');
+      return clean;
+    };
+    const places=catalog(input.places), methods=catalog(input.methods);
+    if(!Array.isArray(input.routes)||input.routes.length>200)throw Error('発送ルールは200件まで登録できます。');
+    const routes=input.routes.map(r=>{
+      if(!places.includes(r.store)||!methods.includes(r.method)||!['admin','worker','none'].includes(r.qrBy)||typeof r.pack!=='boolean')throw Error('発送ルールを確認してください。');
+      return {store:r.store,method:r.method,qrBy:r.qrBy,pack:r.pack};
+    });
+    if(new Set(routes.map(r=>JSON.stringify([r.store,r.method]))).size!==routes.length)throw Error('発送ルールが重複しています。');
+    const updated={places,methods,routes};
+    const json=JSON.stringify(updated);
+    if(json.length>45000)throw Error('設定内容が上限を超えています。');
+    ctx.settings.getRange(1,1,1,2).setValues([[version+1,json]]);
+    audit_(ctx,'発送設定を更新');
+    return {version:version+1,settings:updated};
+  });
+}
+function orderUpdate(key,version,input,operation) {
+  const ctx=context_(key);
+  const id=id_(input.id);
+  return locked_(()=>{
+    const record=find_(ctx.orders,id);
+    if((record?.version??0)!==version)throw Error('別の端末でこの依頼が更新されました。同期してからやり直してください。');
+    const old=record?.item;
+    const action=input.state;
+    let item;
+    if(operation==='edit'){
+      if(ctx.role!=='admin')throw Error('管理者のみ発送依頼を登録・編集できます。');
+      if(!old&&action!=='waiting')throw Error('初期ステータスを確認してください。');
+      const store=text_(input.store,100,true),method=text_(input.method,100,true);
+      const changed=!old||store!==old.store||method!==old.method;
+      if(changed&&old&&!['waiting','packed'].includes(old.state))throw Error('発送後は発送ルールを変更できません。');
+      const config=settings_(ctx).settings;
+      const configured=config?config.routes:defaultRoutes_();
+      const rule=changed?configured.find(r=>r.store===store&&r.method===method):old.flow;
+      if(!rule)throw Error('設定に発送ルールがありません。');
+      const photoUrl=text_(input.photoUrl??'',2048,false);
+      if(photoUrl&&!/^https?:\/\/[^\s]+$/i.test(photoUrl))throw Error('写真URLを確認してください。');
+      item={id,code:text_(input.code,100,true),name:text_(input.name,100,true),platform:text_(input.platform,100,true),
+        store,method,location:text_(input.location??'',100,false),instructions:text_(input.instructions??'',1000,false),photoUrl,
+        flow:{qrBy:rule.qrBy,pack:rule.pack},state:changed?'waiting':old.state,created:old?.created??TS(),qr:changed?null:old.qr};
+    }else{
+      if(!old||operation!=='transition')throw Error('発送依頼が見つかりません。');
+      if(!STATE.includes(action))throw Error('無効なステータスです。');
+      const canShip=old.state===(old.flow.pack?'packed':'waiting')&&(old.flow.qrBy==='none'||old.qr);
+      const back={packed:'waiting',done:old.flow.pack?'packed':'waiting',notified:'done'};
+      const allowed=ctx.role==='worker'
+        ? (old.state==='waiting'&&old.flow.pack&&action==='packed')||(canShip&&action==='done')
+        : (old.state==='done'&&action==='notified')||back[old.state]===action||(['waiting','packed'].includes(old.state)&&action==='cancelled');
+      if(!allowed)throw Error('この操作は現在の状態では実行できません。');
+      item={...old,state:action};
+    }
+    const result=writeOrder_(ctx,record,item);
+    if(old?.qr&&item.qr!==old.qr)trash_(old.qr);
+    audit_(ctx,item.code+' · '+(!old?'依頼登録':old.state===action?'依頼編集':old.state+' → '+action));
+    return result;
+  });
+}
+function defaultRoutes_() {
+  return [['セブンイレブン',['宅急便','宅急便コンパクト']],['ファミリーマート',['宅急便','宅急便コンパクト','ゆうパケット']],['ローソン',['ゆうパケット','ゆうパック']],['ポスト投函',['ゆうパケットポスト','ゆうパケットポストmini']]]
+    .flatMap(([store,methods])=>methods.map(method=>({store,method,qrBy:store==='ポスト投函'?'worker':'admin',pack:store!=='ポスト投函'})));
+}
+function writeOrder_(ctx,record,item) {
+  const version=(record?.version??0)+1;
+  ctx.orders.getRange(record?.row??ctx.orders.getLastRow()+1,1,1,3).setValues([[item.id,version,JSON.stringify(item)]]);
+  SpreadsheetApp.flush();
+  return view_(item,version);
+}
+function trash_(id) {
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (error) {console.warn('旧QR画像をゴミ箱に移動できませんでした');}
+}
+function qrUpload(key,id,version,mime,base64) {
+  const ctx=context_(key);
+  id_(id);
+  if(!MIME.includes(mime)||typeof base64!=='string'||base64.length>Math.ceil(LIMIT_IMAGE/3)*4)throw Error('5 MB以下のPNG・JPEG・WebPを選んでください。');
+  return locked_(()=>{
+    const record=find_(ctx.orders,id);
+    if(!record||record.version!==version)throw Error('依頼が更新されました。同期してから登録してください。');
+    const item=record.item;
+    if(item.flow.qrBy!==ctx.role||['notified','cancelled'].includes(item.state))throw Error('このQR画像を更新できません。');
+    const bytes=Utilities.base64Decode(base64);
+    const b=bytes.map(n=>n&255);
+    const valid=mime==='image/png'?b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71
+      :mime==='image/jpeg'?b[0]===255&&b[1]===216&&b[2]===255
+      :b[0]===82&&b[1]===73&&b[2]===70&&b[3]===70&&b[8]===87&&b[9]===69&&b[10]===66&&b[11]===80;
+    if(!valid||bytes.length>LIMIT_IMAGE)throw Error('画像形式が正しくありません。');
+    const file=DriveApp.getFolderById(ctx.folder).createFile(Utilities.newBlob(bytes,mime,id+'-'+(version+1)));
+    let result;
+    try {result=writeOrder_(ctx,record,{...item,qr:file.getId()});}
+    catch(error){trash_(file.getId());throw error;}
+    if(item.qr)trash_(item.qr);
+    audit_(ctx,item.code+' · QR画像を登録');
+    return result;
+  });
+}
+function qrRead(key,id) {
+  const ctx=context_(key);
+  const record=find_(ctx.orders,id_(id));
+  if(!record?.item.qr||(ctx.role==='worker'&&record.item.state==='cancelled'))throw Error('QR画像がありません。');
+  const blob=DriveApp.getFileById(record.item.qr).getBlob();
+  return {mime:blob.getContentType(),base64:Utilities.base64Encode(blob.getBytes())};
+}
+
+
