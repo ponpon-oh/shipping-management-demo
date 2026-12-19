@@ -2,3 +2,4 @@
 .photo{font-size:.875rem;margin:-3px 0 8px}.photo a{color:#12558c}.card details,details.card{margin-top:12px}summary{min-height:38px;cursor:pointer;font-weight:700}
 
 .places{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.places button{flex:none}.catalog{list-style:none;padding:0;margin:0 0 12px}.catalog li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #dce4ea}.catalog li span{flex:1;overflow-wrap:anywhere}.settings-routes{margin-top:12px}@media(max-width:767px){.cards{grid-template-columns:minmax(0,1fr)}}
+#cards{grid-template-columns:minmax(0,1fr)}
