@@ -147,7 +147,7 @@ function orderUpdate(key,version,input,operation) {
       if(!rule)throw Error('設定に発送ルールがありません。');
       const photoUrl=text_(input.photoUrl??'',2048,false);
       if(photoUrl&&!/^https?:\/\/[^\s]+$/i.test(photoUrl))throw Error('写真URLを確認してください。');
-      item={id,code:text_(input.code,100,true),name:text_(input.name,100,true),platform:text_(input.platform,100,true),
+      item={...(old?.external?{external:old.external}:{}),id,code:text_(input.code,100,true),name:text_(input.name,100,true),platform:text_(input.platform,100,true),
         store,method,location:text_(input.location??'',100,false),instructions:text_(input.instructions??'',1000,false),photoUrl,
         flow:{qrBy:rule.qrBy,pack:rule.pack},state:changed?'waiting':old.state,created:old?.created??TS(),qr:changed?null:old.qr};
     }else{
