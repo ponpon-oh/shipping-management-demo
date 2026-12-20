@@ -105,14 +105,15 @@ function settingButton(action,key,index,label){
 }
 function updateSetting(button){
   const {key,action}=button.dataset;
-  const index=Number(button.dataset.index), list=preferences[key], entry=list[index];
+  const base=preferences;
+  const index=Number(button.dataset.index), list=base[key], entry=list[index];
   const label={places:'発送場所',methods:'発送方法',routes:'発送ルール'}[key];
   const field=key==='places'?'store':'method';
-  const persist=(changes,text)=>commit(items,text,true,text,{...preferences,...changes});
+  const persist=(changes,text)=>commit(changes,text,base);
   if(action==='settings-delete'){
     const title=key==='routes'?entry.store+' · '+entry.method:entry;
     const changes={[key]:list.filter((_,i)=>i!==index)};
-    if(key!=='routes')changes.routes=preferences.routes.filter(route=>route[field]!==entry);
+    if(key!=='routes')changes.routes=base.routes.filter(route=>route[field]!==entry);
     confirmAction(label+'を削除','<p>'+esc(title)+'</p><p>新規依頼の選択肢と対応ルールから外します。登録済みの依頼には保存時の設定が残ります。</p>','削除する',()=>persist(changes,label+'を削除 — '+title));
     return;
   }
@@ -134,7 +135,7 @@ function updateSetting(button){
   handleForm(form=>{
     const value=form.elements.value.value.trim();
     if(!value||list.some((v,i)=>i!==index&&v===value))throw Error('未登録の名称を入力してください。');
-    const routes=entry?preferences.routes.map(r=>r[field]===entry?{...r,[field]:value}:r):preferences.routes;
+    const routes=entry?base.routes.map(r=>r[field]===entry?{...r,[field]:value}:r):base.routes;
     return persist({[key]:replace(value),routes},label+'を保存 — '+value);
   });
 }
@@ -201,7 +202,8 @@ function edit(item,draft){
       });
       pendingImport=null;
       google.script.history.replace({}, {}, '');
-    }else await put(next,item?'発送依頼を更新しました':'発送依頼を追加しました','edit');
+    }else if(item)await saveEdit(item,values);
+    else await put(next,'発送依頼を追加しました','edit');
     if(!item){filter='all';storeFilter='';query='';limit=24;render();}
   });
 }
@@ -213,7 +215,11 @@ function handleForm(handler){
     const submit=form.querySelector('button[type=submit]');
     submit.disabled=true;
     dialog.querySelector('.error').textContent='';
-    try{await handler(form);}catch(error){dialog.querySelector('.error').textContent=error.message||'操作に失敗しました。';}
+    try{await handler(form);}catch(error){
+      const message=error.message||'操作に失敗しました。';
+      if(dialog.open)dialog.querySelector('.error').textContent=message;
+      else flash(message);
+    }
     finally{submit.disabled=false;}
   });
 }
@@ -231,20 +237,99 @@ async function updating(task){
   saving=true;writeSequence++;
   try{await task();}finally{saving=false;}
 }
-async function commit(next,text,close=true,entry='',settings=preferences){
+const fieldLabels={code:'商品ID',name:'商品名',platform:'販売先',store:'発送場所',method:'発送方法',
+  location:'保管場所',instructions:'発送メモ',photoUrl:'商品写真URL',route:'発送ルール・ステータス・QR画像',
+  places:'発送場所一覧',methods:'発送方法一覧',routes:'発送ルール一覧',qr:'QR画像'};
+function conflictChoices(fields,latest,mine){
+  const section=document.createElement('section');
+  const describe=value=>value==null||value===''?'（空欄）':Array.isArray(value)
+    ?value.map(row=>typeof row==='object'?row.store+' / '+row.method+' / '+qrRoles[row.qrBy]+' / '+flowLabel(row):row).join('、')
+    :String(value);
+  section.innerHTML='<h3>別の端末で更新されました</h3><p>項目ごとに残す内容を選んでください。</p>'
+    +fields.map(field=>'<label>'+fieldLabels[field]
+      +'<select><option value="latest">最新を残す</option><option value="mine">自分の変更を適用</option></select></label>'
+      +(field==='route'?'<p class="subtle">自分の発送ルールを適用すると梱包待ちに戻り、登録済みQRは解除されます。</p>'
+        :field==='qr'?'<p class="subtle">最新のQR画像と、今回選んだ画像のどちらを残すか選択します。</p>'
+        :'<p class="subtle">最新：'+esc(describe(latest[field]))+'<br>自分：'+esc(describe(mine[field]))+'</p>')).join('')
+    +'<button class="primary" type="button">選択を適用</button>';
+  dialog.querySelector('.error').before(section);
+  section.querySelector('select').focus();
+  return new Promise(resolve=>{
+    const dismissed=()=>{section.remove();resolve(null);};
+    dialog.addEventListener('close',dismissed,{once:true});
+    section.querySelector('button').onclick=()=>{
+      const choices=Object.fromEntries([...section.querySelectorAll('select')].map((select,index)=>[fields[index],select.value]));
+      dialog.removeEventListener('close',dismissed);
+      section.remove();
+      resolve(choices);
+    };
+  });
+}
+const changedFields=(base,values)=>Object.fromEntries(Object.entries(values).filter(([field,value])=>JSON.stringify(base[field]??'')!==JSON.stringify(value??'')));
+async function commit(changes,text,base){
+  const patch=changedFields(base,changes);
   await updating(async()=>{
-    const response=await call('settingsUpdate',settingsVersion,{places:settings.places,methods:settings.methods,routes:settings.routes});
-    settingsVersion=response.version;
-    preferences={...preferences,...response.settings,log:[{at:Date.now(),text},...preferences.log]};
-    if(close)didSave(text);
+    let before=Object.fromEntries(Object.keys(patch).map(field=>[field,base[field]]));
+    while(true){
+      const response=await call('settingsUpdate',settingsVersion,patch,before);
+      if(!response.conflicts){
+        settingsVersion=response.version;
+        preferences={...preferences,...response.settings,log:[{at:Date.now(),text},...preferences.log]};
+        didSave(Object.keys(patch).length?text:'最新の設定を保持しました');
+        return;
+      }
+      const choices=await conflictChoices(response.conflicts,response.settings,patch);
+      if(!choices)return;
+      for(const field of response.conflicts){
+        if(choices[field]==='latest')delete patch[field];
+        before[field]=response.settings[field];
+      }
+    }
+  });
+}
+async function saveEdit(item,values){
+  const {flow,...editable}=values;
+  const patch=changedFields(item,editable);
+  let before={...item};
+  await updating(async()=>{
+    while(true){
+      const response=await call('orderUpdate',item.version,{id:item.id,patch},'edit',before);
+      if(!response.conflicts){
+        acceptItem(response,Object.keys(patch).length?'発送依頼を更新しました':'最新の内容を保持しました');
+        return;
+      }
+      const fields=response.conflicts.includes('route')?response.conflicts.filter(field=>field!=='store'&&field!=='method'):response.conflicts;
+      const choices=await conflictChoices(fields,response.item,patch);
+      if(!choices)return;
+      for(const field of fields){
+        if(field==='route'){
+          if(choices.route==='latest'){delete patch.store;delete patch.method;}
+          else {patch.store=editable.store;patch.method=editable.method;}
+          for(const name of ['store','method','state','stateRevision','qrRevision'])before[name]=response.item[name];
+        }else{
+          if(choices[field]==='latest')delete patch[field];
+          before[field]=response.item[field];
+        }
+      }
+    }
   });
 }
 function acceptItem(item,text){
   items=[item,...items.filter(i=>i.id!==item.id)].sort((a,b)=>b.created-a.created);
   didSave(text);
 }
-async function put(item,text,operation='transition'){
-  await updating(async()=>acceptItem(await call('orderUpdate',item.version??0,item,operation),text));
+async function put(item,text,operation='transition',before){
+  if(operation==='transition'){
+    try{
+      await updating(async()=>acceptItem(await call('orderUpdate',item.version,{id:item.id,state:item.state},operation,before),text));
+    }catch(error){
+      if(error.message.includes('操作し直してください')){
+        if(dialog.open)dialog.close();
+        await sync(true);
+      }
+      throw error;
+    }
+  }else await updating(async()=>acceptItem(await call('orderUpdate',item.version??0,item,operation),text));
 }
 function shareLine(item){
   const title=role==='admin'?'発送依頼':'発送完了';
@@ -276,7 +361,15 @@ function upload(item){
         reader.onerror=()=>reject(Error('画像を読み込めませんでした。'));
         reader.readAsDataURL(file);
       });
-      acceptItem(await call('qrUpload',item.id,item.version,file.type,base64),'QR画像を保存しました');
+      let before=item;
+      while(true){
+        const result=await call('qrUpload',item.id,item.version,file.type,base64,before);
+        if(!result.conflicts){acceptItem(result,'QR画像を保存しました');return;}
+        const choices=await conflictChoices(['qr'],result.item,{});
+        if(!choices)return;
+        if(choices.qr==='latest'){acceptItem(result.item,'最新のQR画像を保持しました');return;}
+        before={...before,qrRevision:result.item.qrRevision};
+      }
     });
   });
 }
@@ -325,14 +418,14 @@ async function action(event){
   if(name==='upload'&&item.flow.qrBy===role){upload(item);return;}
   if(name==='undo'){
     const previous=!item.flow.pack&&item.state==='done'?'waiting':statuses[statuses.indexOf(item.state)-1];
-    if(previous)confirmAction('状態を戻す',`${itemInfo(item)}<p>「${states[previous]}」に戻します。</p>`,'状態を戻す',()=>put({...item,state:previous},'状態を戻しました'));
+    if(previous)confirmAction('状態を戻す',`${itemInfo(item)}<p>「${states[previous]}」に戻します。</p>`,'状態を戻す',()=>put({...item,state:previous},'状態を戻しました','transition',item));
     return;
   }
   if(name==='ship'&&needsQr(item)){flash('先に'+qrRoles[item.flow.qrBy]+'がQR画像を登録してください');return;}
   const [next,title,label]=transitions[name];
-  if(name==='pack'){await put({...item,state:next},'梱包済みにしました');return;}
+  if(name==='pack'){await put({...item,state:next},'梱包済みにしました','transition',item);return;}
   const prompt=name==='notify'?'販売サイトで発送通知を送信済みですか？':name==='ship'?(post(item)?'この商品をポストに投函しましたか？':'この商品の発送は完了しましたか？'):'この発送依頼をキャンセルしますか？';
-  confirmAction(title,`${itemInfo(item)}<p>${prompt}</p>`,label,()=>put({...item,state:next},`${states[next]}にしました`));
+  confirmAction(title,`${itemInfo(item)}<p>${prompt}</p>`,label,()=>put({...item,state:next},`${states[next]}にしました`,'transition',item));
 }
 const login=document.querySelector('#login');
 const shell=document.querySelector('#shell');
