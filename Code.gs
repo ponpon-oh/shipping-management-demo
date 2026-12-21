@@ -2,7 +2,7 @@ const LIMIT_IMAGE = 5000000;
 const MIME = ['image/png','image/jpeg','image/webp'];
 const STATE = ['waiting','packed','done','notified','cancelled'];
 const TS = () => Date.now();
-const ORDER_FIELDS = ['code','name','platform','store','method','location','instructions','photoUrl'];
+const ORDER_FIELDS = ['code','name','platform','store','method','patternName','location','instructions','photoUrl'];
 const SETTINGS_FIELDS = ['places','methods','routes'];
 
 function doGet() {
@@ -158,6 +158,14 @@ function importInstrumentOrder(key,sourceOrderId,input) {
   const id=[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20,32)].join('-');
   return orderUpdate(key,0,{...input,id,state:'waiting'},'instrument');
 }
+function instrumentRoute(key,input) {
+  const ctx=context_(key);
+  if(ctx.role!=='admin')throw Error('管理者のみ発送依頼を登録できます。');
+  const method=text_(input.method??'',100,false);
+  const patternName=text_(input.patternName??'',100,false);
+  const store=text_(input.store??'',100,false);
+  return locked_(()=>shippingRoute_(settings_(ctx).settings?.routes??defaultRoutes_(),{store,method,patternName}));
+}
 function orderUpdate(key,version,input,operation,before) {
   const ctx=context_(key);
   const id=id_(input.id);
@@ -198,7 +206,7 @@ function orderUpdate(key,version,input,operation,before) {
       const photoUrl=text_(input.photoUrl??'',2048,false);
       if(photoUrl&&!/^https?:\/\/[^\s]+$/i.test(photoUrl))throw Error('写真URLを確認してください。');
       item={...old,id,code:text_(input.code,100,true),name:text_(input.name,100,true),platform:text_(input.platform,100,true),
-        store,method,location:text_(input.location??'',100,false),instructions:text_(input.instructions??'',1000,false),photoUrl,
+        store,method,patternName:text_(input.patternName??old?.patternName??'',100,false),location:text_(input.location??'',100,false),instructions:text_(input.instructions??'',1000,false),photoUrl,
         flow:{qrBy:rule.qrBy,pack:rule.pack},state:changed?'waiting':old.state,created:old?.created??TS(),qr:changed?null:old.qr,
         qrRevision:(old?.qrRevision??(old?.qr?1:0))+(changed&&old?1:0)};
     }else{

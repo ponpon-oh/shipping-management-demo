@@ -111,14 +111,12 @@ function arteryRecords_(ctx,payload) {
 function arterySummary_(records) {
   return records.map(r=>({number:r.item.external.number,parcelId:r.item.external.parcelId,id:r.id,name:r.item.name,state:r.item.state}));
 }
-function arteryRoute_(routes,payload) {
-  const hints=[payload.method,payload.patternName].filter(Boolean);
-  let candidates=routes.filter(r=>hints.includes(r.store)||hints.includes(r.method));
-  for(const hint of hints){
-    const subset=candidates.filter(r=>r.store===hint||r.method===hint);
-    if(subset.length)candidates=subset;
-    else return null;
-  }
+function shippingRoute_(routes,{store,method,patternName}) {
+  const places=routes.filter(r=>!store||r.store===store);
+  const methodRoutes=places.filter(r=>method&&(r.store===method||r.method===method));
+  const patternRoutes=places.filter(r=>patternName&&r.method===patternName);
+  const both=methodRoutes.filter(r=>patternRoutes.includes(r));
+  const candidates=methodRoutes.length&&patternRoutes.length?both:methodRoutes.length?methodRoutes:patternRoutes;
   return candidates.length===1?{store:candidates[0].store,method:candidates[0].method}:null;
 }
 function arteryDraft(key,fragment) {
@@ -127,7 +125,7 @@ function arteryDraft(key,fragment) {
     const {records,first}=arteryRecords_(ctx,payload);
     const routes=settings_(ctx).settings?.routes??defaultRoutes_();
     return {payload,existing:arterySummary_(records),assignment:first?.assignment??arteryDefaults_(payload),
-      changed:!!first&&first.fingerprint!==arteryDigest_(JSON.stringify(payload)),suggestion:arteryRoute_(routes,payload)};
+      changed:!!first&&first.fingerprint!==arteryDigest_(JSON.stringify(payload)),suggestion:shippingRoute_(routes,payload)};
   });
 }
 function arterySave(key,fragment,submission) {
@@ -146,6 +144,7 @@ function arterySave(key,fragment,submission) {
     const packed=grid.map(row=>arteryParcelItems_(payload,row));
     const route=(settings_(ctx).settings?.routes??defaultRoutes_()).find(r=>r.store===submission.store&&r.method===submission.method);
     if(!route)throw Error('設定に登録済みの発送場所・方法を選択してください。');
+    const patternName=arteryText_(submission.patternName??payload.patternName,100,false,'送料パターン名');
     const created=numbers.map(number=>{
       const parts=packed[number-1], representative=parts[0];
       const photoChoices=parts.map(item=>item.photoUrl).filter(Boolean);
@@ -157,7 +156,7 @@ function arterySave(key,fragment,submission) {
       }).join('\n');
       if(instructions.length>ARTERY_MEMO_LIMIT)throw Error('荷物'+number+'の発送メモが'+ARTERY_MEMO_LIMIT+'文字を超えています。内訳は省略せず、登録を中止しました。');
       return {id:arteryId_(payload,number),code:representative.code,name:representative.name,platform:payload.platform,
-        store:route.store,method:route.method,location:'',instructions,photoUrl,flow:{qrBy:route.qrBy,pack:route.pack},
+        store:route.store,method:route.method,patternName,location:'',instructions,photoUrl,flow:{qrBy:route.qrBy,pack:route.pack},
         state:'waiting',created:TS(),qr:null,external:{source:'artery',sourceOrderId:payload.sourceOrderId,parcelGroupId:payload.parcelGroupId,
           number,parcelId:payload.parcelGroupId+':'+number,fingerprint,assignment:grid,items:parts}};
     });
