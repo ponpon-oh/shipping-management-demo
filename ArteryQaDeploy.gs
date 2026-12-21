@@ -50,7 +50,17 @@ function view_(item,revision) {
   return {...item,qr:item.qr ? true : null,qrRevision:item.qrRevision??(item.qr?1:0),stateRevision:item.stateRevision??0,version:revision};
 }
 function sameField_(a,b) {
-  return JSON.stringify(a??'')===JSON.stringify(b??'');
+  if(a==null||b==null)return (a??'')===(b??'');
+  return sameValue_(a,b);
+}
+function sameValue_(a,b) {
+  if(a===b)return true;
+  if(Array.isArray(a)||Array.isArray(b)){
+    return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((value,index)=>sameValue_(value,b[index]));
+  }
+  if(!a||!b||typeof a!=='object'||typeof b!=='object')return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(key=>Object.prototype.hasOwnProperty.call(b,key)&&sameValue_(a[key],b[key]));
 }
 function mergeFields_(current,patch,before,fields) {
   if(!patch||!before||Array.isArray(patch)||typeof patch!=='object')throw Error('差分を確認してください。');
