@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><title>発送管理</title><style>*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#13243a;font:16px/1.55 system-ui,sans-serif}header{background:white;border-bottom:1px solid #dce4ea}.bar,main{max-width:1120px;margin:auto;padding:14px 20px}.bar,.heading,.line,.actions,nav,.filters,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bar,.heading{justify-content:space-between}.brand{font-weight:850;color:#13243a;text-decoration:none;font-size:1.28rem}.brand small,.badge{background:#e9f1fa;border-radius:999px;padding:3px 9px;font-size:.8rem}.notice{background:#fff7df;border:1px solid #ead9a3;padding:10px 14px;border-radius:10px;font-size:.88rem}h1,h2,p{margin:0 0 10px}h1{font-size:clamp(1.55rem,4vw,2rem)}h2{font-size:1.2rem;overflow-wrap:anywhere}button,input,select,textarea{font:inherit}button,input,select,textarea{border:1px solid #aabac9;border-radius:9px;background:white;color:inherit;padding:8px 12px;min-height:44px}button{cursor:pointer;font-weight:700}button:hover{border-color:#126165}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #306bba;outline-offset:2px}button[aria-pressed=true],.primary{color:white;background:#126165;border-color:#126165}.danger{color:#9d2323}button:disabled{opacity:.55;cursor:default}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.stats button{text-align:left;font-size:.85rem;padding:8px}.stats strong{display:block;font-size:1.45rem}.filters{margin:12px 0}.filters input{flex:1;min-width:185px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:12px}.card,.empty{background:white;border:1px solid #dce4ea;border-radius:14px;padding:16px}.card{min-width:0;overflow-wrap:anywhere}.subtle{color:#455c73;font-size:.88rem}.badges,.actions{margin-top:10px}.waiting{background:#fff0c7;color:#674500}.packed{background:#d9eefb;color:#164467}.done,.notified{background:#d8f1e7;color:#07523d}.cancelled{background:#eceff3;color:#4d4f55}.instructions{white-space:pre-wrap;background:#f2f6fa;padding:8px;border-radius:8px;margin-top:8px}.tools{margin-top:16px}dialog{border:0;border-radius:15px;padding:18px;width:min(94vw,540px);max-height:90dvh;color:inherit}dialog::backdrop{background:#112238a8}dialog img{display:block;max-width:100%;max-height:62dvh;object-fit:contain;margin:10px auto}dialog form{display:grid;gap:10px}label{display:grid;gap:3px;font-weight:650}label input,label select,label textarea{width:100%;font-weight:400}.check{display:flex;align-items:center;gap:8px}.check input{width:22px}.entry{border-top:1px solid #dce4ea;padding:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#9d2323}#status:not(:empty){position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#13243a;color:white;padding:10px 18px;border-radius:8px;width:max-content;max-width:90vw;pointer-events:none}@media(max-width:600px){.bar,main{padding:10px 12px}.bar nav{width:100%}.bar nav button,.actions button{flex:1}.stats button{font-size:.78rem}.filters select{flex:1}.card{padding:13px}}
+<html lang="ja"><head><meta charset="utf-8"><title>発送管理</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Ctext y=%2753%27 font-size=%2752%27%3E%F0%9F%93%A6%3C/text%3E%3C/svg%3E"><style>:root{--primary-blue:#1657a7}.brand span{font-size:1.35rem}.catalog li{flex-wrap:wrap}.catalog li button{flex:none}*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#13243a;font:16px/1.55 system-ui,sans-serif}header{background:white;border-bottom:1px solid #dce4ea}.bar,main{max-width:1120px;margin:auto;padding:14px 20px}.bar,.heading,.line,.actions,nav,.filters,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bar,.heading{justify-content:space-between}.brand{font-weight:850;color:#13243a;text-decoration:none;font-size:1.28rem}.brand small,.badge{background:#e9f1fa;border-radius:999px;padding:3px 9px;font-size:.8rem}.notice{background:#fff7df;border:1px solid #ead9a3;padding:10px 14px;border-radius:10px;font-size:.88rem}h1,h2,p{margin:0 0 10px}h1{font-size:clamp(1.55rem,4vw,2rem)}h2{font-size:1.2rem;overflow-wrap:anywhere}button,input,select,textarea{font:inherit}button,input,select,textarea{border:1px solid #aabac9;border-radius:9px;background:white;color:inherit;padding:8px 12px;min-height:44px}button{cursor:pointer;font-weight:700}button:hover{border-color:var(--primary-blue)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #306bba;outline-offset:2px}button[aria-pressed=true],.primary{color:white;background:var(--primary-blue);border-color:var(--primary-blue)}.danger{color:#9d2323}button:disabled{opacity:.55;cursor:default}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.stats button{text-align:left;font-size:.85rem;padding:8px}.stats strong{display:block;font-size:1.45rem}.filters{margin:12px 0}.filters input{flex:1;min-width:185px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:12px}.card,.empty{background:white;border:1px solid #dce4ea;border-radius:14px;padding:16px}.card{min-width:0;overflow-wrap:anywhere}.subtle{color:#455c73;font-size:.88rem}.badges,.actions{margin-top:10px}.waiting{background:#fff0c7;color:#674500}.packed{background:#d9eefb;color:#164467}.done,.notified{background:#d8f1e7;color:#07523d}.cancelled{background:#eceff3;color:#4d4f55}.instructions{white-space:pre-wrap;background:#f2f6fa;padding:8px;border-radius:8px;margin-top:8px}.tools{margin-top:16px}dialog{border:0;border-radius:15px;padding:18px;width:min(94vw,540px);max-height:90dvh;color:inherit}dialog::backdrop{background:#112238a8}dialog img{display:block;max-width:100%;max-height:62dvh;object-fit:contain;margin:10px auto}dialog form{display:grid;gap:10px}label{display:grid;gap:3px;font-weight:650}label input,label select,label textarea{width:100%;font-weight:400}.check{display:flex;align-items:center;gap:8px}.check input{width:22px}.entry{border-top:1px solid #dce4ea;padding:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#9d2323}#status:not(:empty){position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#13243a;color:white;padding:10px 18px;border-radius:8px;width:max-content;max-width:90vw;pointer-events:none}@media(max-width:600px){.bar,main{padding:10px 12px}.bar nav{width:100%}.bar nav button,.actions button{flex:1}.stats button{font-size:.78rem}.filters select{flex:1}.card{padding:13px}}
 .photo{font-size:.875rem;margin:-3px 0 8px}.photo a{color:#12558c}.card details,details.card{margin-top:12px}summary{min-height:38px;cursor:pointer;font-weight:700}
 
 .places{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.places button{flex:none}.catalog{list-style:none;padding:0;margin:0 0 12px}.catalog li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #dce4ea}.catalog li span{flex:1;overflow-wrap:anywhere}.settings-routes{margin-top:12px}@media(max-width:767px){.cards{grid-template-columns:minmax(0,1fr)}}
 #cards{grid-template-columns:minmax(0,1fr)}
 
-[hidden]{display:none!important}#login{max-width:400px;margin:30px auto;display:grid;gap:12px}#shell .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.share-link{display:inline-flex;align-items:center;padding:8px 14px;min-height:44px;background:#126165;color:white;border-radius:9px;font-weight:700;text-decoration:none}fieldset{min-width:0;border:1px solid #dce4ea;border-radius:9px;padding:12px}fieldset label{margin:6px 0}</style></head>
-<body><header><div class="bar"><strong class="brand">発送管理</strong><nav hidden aria-label="画面切り替え"><button id="admin">管理者</button><button id="worker">発送担当者ビュー</button><button id="settings">設定</button></nav></div></header>
+[hidden]{display:none!important}#login{max-width:400px;margin:30px auto;display:grid;gap:12px}#shell .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.share-link{display:inline-flex;align-items:center;padding:8px 14px;min-height:44px;background:var(--primary-blue);color:white;border-radius:9px;font-weight:700;text-decoration:none}fieldset{min-width:0;border:1px solid #dce4ea;border-radius:9px;padding:12px}fieldset label{margin:6px 0}</style></head>
+<body><header><div class="bar"><strong class="brand"><span aria-hidden="true">📦</span> 発送管理</strong><nav hidden aria-label="画面切り替え"><button id="admin">管理者</button><button id="worker">発送担当者ビュー</button><button id="settings">設定</button></nav></div></header>
 <main><form id="login" class="card"><h1>発送管理にログイン</h1><label>合言葉<input name="key" type="password" autocomplete="current-password" required maxlength="64"></label><button type="submit" class="primary">ログイン</button><p role="alert" class="error"></p></form>
 <section id="shell" hidden><div class="toolbar"><strong id="actor"></strong><button id="sync">最新にする</button><button id="logout">ログアウト</button><span id="sync-status" class="subtle" aria-live="polite"></span></div><div id="app"></div></section></main>
 <div id="status" role="status"></div><dialog id="dialog" aria-labelledby="dialog-title"></dialog>
@@ -73,7 +73,7 @@ function card(item){
   return `<article class="card" data-id="${item.id}"><div class="line"><span class="badge ${item.state}">${states[item.state]}</span><span class="subtle">${esc(item.code)}</span></div>
   ${item.external?.source==='artery'?`<p class="subtle">Artery ${esc(item.external.sourceOrderId)} · 荷物 ${esc(item.external.parcelId)}</p>`:''}
   <h2>${esc(item.name)}</h2>${safeUrl(item.photoUrl)?`<p class="photo"><a href="${esc(safeUrl(item.photoUrl))}" target="_blank" rel="noopener noreferrer">${esc(safeUrl(item.photoUrl))}</a></p>`:""}<div>${esc(item.store)} · ${esc(item.method)}</div><div class="subtle">${esc(item.platform)}${item.location ? ` · 保管場所 ${esc(item.location)}` : ''}</div>
-  ${item.instructions ? `<p class="instructions">${esc(item.instructions)}</p>` : ''}<div class="badges">${badges(item)}</div><div class="actions">${controls.join('')}</div></article>`;
+  ${item.patternName ? `<div class="subtle">送料パターン ${esc(item.patternName)}</div>` : ''}${item.instructions ? `<p class="instructions">${esc(item.instructions)}</p>` : ''}<div class="badges">${badges(item)}</div><div class="actions">${controls.join('')}</div></article>`;
 }
 function visibleItems(){return items.filter(item=>role==='admin'||item.state!=='cancelled');}
 function render(){
@@ -95,8 +95,13 @@ function render(){
   renderCards();
 }
 function renderSettings(){
-  const names=(key,label)=>'<section class="card"><h2>'+label+'</h2><ul class="catalog">'+preferences[key].map((value,i)=>'<li><span>'+esc(value)+'</span>'+settingButton('edit',key,i,'変更')+settingButton('delete',key,i,'削除')+'</li>').join('')+'</ul>'+settingButton('edit',key,-1,'追加')+'</section>';
-  const routes=preferences.routes.map((r,i)=>'<li><span><strong>'+esc(r.store)+' · '+esc(r.method)+'</strong><br>QR：'+qrRoles[r.qrBy]+' ／ '+flowLabel(r)+'</span>'+settingButton('edit','routes',i,'変更')+settingButton('delete','routes',i,'削除')+'</li>').join('');
+  const actions=(key,i,label)=>['up','down'].map((direction,index)=>{
+    const disabled=i+(index?1:-1)<0||i+(index?1:-1)>=preferences[key].length;
+    const name=label+'を'+(index?'下':'上')+'へ移動';
+    return '<button type="button" data-action="settings-'+direction+'" data-key="'+key+'" data-index="'+i+'" aria-label="'+esc(name)+'" title="'+esc(name)+'"'+(disabled?' disabled':'')+'>'+(index?'↓':'↑')+'</button>';
+  }).join('')+settingButton('edit',key,i,'変更')+settingButton('delete',key,i,'削除');
+  const names=(key,label)=>'<section class="card"><h2>'+label+'</h2><ul class="catalog">'+preferences[key].map((value,i)=>'<li><span>'+esc(value)+'</span>'+actions(key,i,value)+'</li>').join('')+'</ul>'+settingButton('edit',key,-1,'追加')+'</section>';
+  const routes=preferences.routes.map((r,i)=>'<li><span><strong>'+esc(r.store)+' · '+esc(r.method)+'</strong><br>QR：'+qrRoles[r.qrBy]+' ／ '+flowLabel(r)+'</span>'+actions('routes',i,r.store+'・'+r.method)+'</li>').join('');
   const logs=preferences.log.map(e=>'<div class="entry">'+esc(date.format(e.at))+' · '+esc(e.text)+'</div>').join('');
   app.innerHTML='<h1>設定</h1><div class="cards">'+names('places','発送場所')+names('methods','発送方法')+'</div><section class="card settings-routes"><h2>発送ルール</h2><p>発送場所・方法ごとにQR登録担当と進み方を設定します。</p><ul class="catalog">'+routes+'</ul>'+settingButton('edit','routes',-1,'発送ルールを追加')+'</section><details class="card settings-routes"><summary>操作ログ（'+preferences.log.length+'件）</summary>'+(logs||'<p>操作ログはありません。</p>')+'</details>';
 }
@@ -110,6 +115,13 @@ function updateSetting(button){
   const label={places:'発送場所',methods:'発送方法',routes:'発送ルール'}[key];
   const field=key==='places'?'store':'method';
   const persist=(changes,text)=>commit(changes,text,base);
+  if(action==='settings-up'||action==='settings-down'){
+    const target=index+(action==='settings-up'?-1:1);
+    if(target<0||target>=list.length||!entry)return;
+    const sorted=[...list];
+    [sorted[index],sorted[target]]=[sorted[target],sorted[index]];
+    return persist({[key]:sorted},label+'の並び順を変更');
+  }
   if(action==='settings-delete'){
     const title=key==='routes'?entry.store+' · '+entry.method:entry;
     const changes={[key]:list.filter((_,i)=>i!==index)};
@@ -159,15 +171,16 @@ function show(title,body){
 }
 function itemInfo(item){return `<p>${esc(item.name)} · ${esc(item.code)}<br>${esc(item.store)}</p>`;}
 function formFields(fields){return fields.map(([label,name,value,choices])=>`<label>${label}${choices?`<select name="${name}">${options(choices.map(s=>[s,s]),value)}</select>`:`<input name="${name}" value="${esc(value)}" maxlength="${name==='photoUrl'?2048:100}" ${['code','name','method'].includes(name)?'required':''}>`}</label>`).join('');}
-function edit(item,draft){
+const configuredPlaces=()=>preferences.places.filter(store=>preferences.routes.some(route=>route.store===store));
+const configuredMethods=store=>preferences.methods.filter(method=>preferences.routes.some(route=>route.store===store&&route.method===method));
+function edit(item,draft,suggestion){
   const x=item||draft||{};
   if(!item&&!preferences.routes.length)throw Error('先に設定で発送ルールを登録してください。');
-  const locations=[...new Set([...preferences.routes.map(r=>r.store),...(item?.store?[item.store]:[])])];
-  const matching=draft?preferences.routes.filter(r=>r.method===draft.method):[];
-  const suggested=matching.length===1?matching[0].store:undefined;
+  const locations=[...new Set([...configuredPlaces(),...(item?.store?[item.store]:[])])];
+  const suggested=suggestion?.store;
   show(item?'発送依頼を編集':draft?'楽器管理から発送依頼を登録':'発送依頼を追加',`<form id="edit-form">
   ${draft?`<p>出荷番号 ${esc(draft.sourceOrderId)}${draft.method?' · 元の発送方法 '+esc(draft.method):''}</p>`:''}
-  ${formFields([['商品ID','code',x.code],['商品名','name',x.name],['販売先','platform',x.platform??platforms[0],[...new Set([...platforms,...(draft?.platform?[draft.platform]:[])])]],['発送場所','store',item?.store??suggested,draft&&!suggested?['',...locations]:locations],['発送方法','method',x.method,[]],['商品写真URL（任意）','photoUrl',x.photoUrl],['保管場所（任意）','location',x.location]])}
+  ${formFields([['商品ID','code',x.code],['商品名','name',x.name],['販売先','platform',x.platform??platforms[0],[...new Set([...platforms,...(x.platform?[x.platform]:[])])]],['発送場所','store',item?.store??suggested,draft&&!suggested?['',...locations]:locations],['発送方法','method',x.method,[]],['送料パターン（任意）','patternName',x.patternName],['商品写真URL（任意）','photoUrl',x.photoUrl],['保管場所（任意）','location',x.location]])}
   <p id="flow-preview" class="subtle"></p>
   <label>発送メモ（任意）<textarea name="instructions" maxlength="1000" rows="2">${esc(x.instructions)}</textarea></label>
   <button class="primary" type="submit">保存する</button></form>`);
@@ -176,10 +189,11 @@ function edit(item,draft){
   const selectedFlow=()=>item&&place.value===item.store&&method.value===item.method?item.flow:preferences.routes.find(r=>r.store===place.value&&r.method===method.value);
   const showFlow=()=>{const flow=selectedFlow();dialog.querySelector('#flow-preview').textContent=flow?'QR：'+qrRoles[flow.qrBy]+' ／ '+flowLabel(flow):'';};
   const updateMethods=()=>{
-    const choices=preferences.routes.filter(r=>r.store===place.value).map(r=>r.method);
-    if(draft&&choices.length>1&&!choices.includes(draft.method))choices.unshift('');
+    const choices=configuredMethods(place.value);
+    if(draft&&choices.length!==1)choices.unshift('');
     if(item&&item.store===place.value)choices.push(item.method);
-    method.innerHTML=options([...new Set(choices)].map(v=>[v,v]),item?.store===place.value?item.method:draft?.method);
+    const selected=item?.store===place.value?item.method:suggested===place.value?suggestion?.method:undefined;
+    method.innerHTML=options([...new Set(choices)].map(v=>[v,v]),selected);
     showFlow();
   };
   place.addEventListener('change',updateMethods);
@@ -238,7 +252,7 @@ async function updating(task){
   try{await task();}finally{saving=false;}
 }
 const fieldLabels={code:'商品ID',name:'商品名',platform:'販売先',store:'発送場所',method:'発送方法',
-  location:'保管場所',instructions:'発送メモ',photoUrl:'商品写真URL',route:'発送ルール・ステータス・QR画像',
+  patternName:'送料パターン',location:'保管場所',instructions:'発送メモ',photoUrl:'商品写真URL',route:'発送ルール・ステータス・QR画像',
   places:'発送場所一覧',methods:'発送方法一覧',routes:'発送ルール一覧',qr:'QR画像'};
 function conflictChoices(fields,latest,mine){
   const section=document.createElement('section');
@@ -278,6 +292,7 @@ async function commit(changes,text,base){
         didSave(Object.keys(patch).length?text:'最新の設定を保持しました');
         return;
       }
+      if(!dialog.open)show('設定の競合を解決','');
       const choices=await conflictChoices(response.conflicts,response.settings,patch);
       if(!choices)return;
       for(const field of response.conflicts){
@@ -408,7 +423,7 @@ async function action(event){
     for(const choice of app.querySelectorAll('[data-action=place]'))choice.setAttribute('aria-pressed',String(choice===button));
     renderCards();return;
   }
-  if(name.startsWith('settings-')){updateSetting(button);return;}
+  if(name.startsWith('settings-')){await updateSetting(button);return;}
   if(name==='add'){edit();return;}
   if(!item)return;
   if(workerPreview()&&name!=='qr')return;
@@ -506,7 +521,7 @@ function renderArteryImport(fragment,data){
   const {payload,existing,assignment,suggestion,changed}=data;
   const isManual=assignment===null;
   const saved=new Map(existing.map(parcel=>[parcel.number,parcel]));
-  const routeStores=[...new Set(preferences.routes.map(route=>route.store))];
+  const routeStores=configuredPlaces();
   const routes=options([['','発送場所を選択'],...routeStores.map(v=>[v,v])],suggestion?.store??'');
   const getDefault=(number,index)=>assignment?.[number-1]?.[index]??0;
   const parcelFields=Array.from({length:payload.parcelCount},(_,index)=>{
@@ -522,7 +537,7 @@ function renderArteryImport(fragment,data){
       (changed?'':isManual?quantities:'<ul>'+quantities+'</ul>')+
       (!changed&&!record?'<label>代表写真<select name="photo-'+number+'"></select></label>':'')+'</fieldset>';
   }).join('');
-  const routeFields='<label>発送場所<select name="route-store" required>'+routes+'</select></label><label>発送方法<select name="route-method" required></select></label>';
+  const routeFields='<label>発送場所<select name="route-store" required>'+routes+'</select></label><label>発送方法<select name="route-method" required></select></label>'+formFields([['送料パターン（任意）','patternName',payload.patternName]]);
   const submit=changed||existing.length===payload.parcelCount?'':routeFields+'<button class="primary" type="submit">選んだ荷物を登録する</button>';
   const warning=changed?'<p class="error">Arteryの明細が初回保存時から変わりました。既存依頼は上書きせず、残りの荷物は登録できません。</p>':'';
   const allSaved=!changed&&existing.length===payload.parcelCount?'<p role="status">すべての荷物は登録済みです。</p>':'';
@@ -531,7 +546,7 @@ function renderArteryImport(fragment,data){
   const form=dialog.querySelector('form'), place=form.elements['route-store'], method=form.elements['route-method'];
   const quantities=()=>assignment??Array.from({length:payload.parcelCount},(_,n)=>payload.items.map((_,i)=>Number(form.elements['q-'+(n+1)+'-'+i].value)));
   const updateMethods=()=>{
-    const choices=preferences.routes.filter(route=>route.store===place.value).map(route=>[route.method,route.method]);
+    const choices=configuredMethods(place.value).map(value=>[value,value]);
     method.innerHTML=options([['','発送方法を選択'],...choices],place.value===suggestion?.store?suggestion?.method:'');
     if(choices.length===1)method.value=choices[0][0];
   };
@@ -552,7 +567,7 @@ function renderArteryImport(fragment,data){
     const numbers=[...new FormData(current).getAll('parcel')].map(Number);
     const photos=Array.from({length:payload.parcelCount},(_,n)=>form.elements['photo-'+(n+1)]?.value??'');
     await updating(async()=>{
-      const result=await call('arterySave',fragment,{numbers,assignment:quantities(),store:place.value,method:method.value,photos});
+      const result=await call('arterySave',fragment,{numbers,assignment:quantities(),store:place.value,method:method.value,patternName:current.elements.patternName.value.trim(),photos});
       const changedIds=new Set(result.created.map(item=>item.id));
       items=[...result.created,...items.filter(item=>!changedIds.has(item.id))].sort((a,b)=>b.created-a.created);
       filter='all';storeFilter='';query='';limit=24;
@@ -563,10 +578,17 @@ function renderArteryImport(fragment,data){
     });
   });
 }
-function openImport(){
+async function openImport(){
   if(account!=='admin'||role!=='admin'||!pendingImport||dialog.open)return;
   if(pendingImport.source==='artery'){openArteryImport(pendingImport.fragment);return;}
-  try{edit(null,pendingImport);}catch(error){flash(error.message);}
+  const draft=pendingImport;
+  if(draft.loading)return;
+  draft.loading=true;
+  try{
+    const suggestion=await call('instrumentRoute',{store:draft.store,method:draft.method,patternName:draft.patternName});
+    if(pendingImport===draft&&account==='admin'&&role==='admin'&&!dialog.open)edit(null,draft,suggestion);
+  }catch(error){flash(error.message);}
+  finally{draft.loading=false;}
 }
 google.script.url.getLocation(location=>{
   const value=location.hash;
@@ -585,7 +607,9 @@ google.script.url.getLocation(location=>{
   try{
     const data=JSON.parse(decodeURIComponent(value.slice('instrument='.length)));
     if(!data||typeof data.sourceOrderId!=='string'||typeof data.code!=='string'||typeof data.name!=='string')throw Error('発送依頼の形式が無効です。');
-    pendingImport={sourceOrderId:data.sourceOrderId,code:data.code,name:data.name,platform:data.platform,method:data.method,photoUrl:safeUrl(data.photoUrl)};
+    const hint=value=>typeof value==='string'?value.trim().slice(0,100):'';
+    pendingImport={sourceOrderId:data.sourceOrderId,code:data.code,name:data.name,platform:data.platform,
+      store:hint(data.store),method:hint(data.method),patternName:hint(data.patternName),photoUrl:safeUrl(data.photoUrl)};
     openImport();
   }catch(error){flash('楽器管理からの発送依頼を読み込めませんでした。');}
 });
