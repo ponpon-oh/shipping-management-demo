@@ -7,7 +7,7 @@
 
 [hidden]{display:none!important}#login{max-width:400px;margin:30px auto;display:grid;gap:12px}#shell .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.share-link{display:inline-flex;align-items:center;padding:8px 14px;min-height:44px;background:var(--primary-blue);color:white;border-radius:9px;font-weight:700;text-decoration:none}fieldset{min-width:0;border:1px solid #dce4ea;border-radius:9px;padding:12px}fieldset label{margin:6px 0}</style></head>
 <body><header><div class="bar"><strong class="brand"><span aria-hidden="true">📦</span> 発送管理</strong><nav hidden aria-label="画面切り替え"><button id="admin">管理者</button><button id="worker">発送担当者ビュー</button><button id="settings">設定</button></nav></div></header>
-<main><form id="login" class="card"><h1>発送管理にログイン</h1><label>合言葉<input name="key" type="password" autocomplete="current-password" required maxlength="64"></label><button type="submit" class="primary">ログイン</button><p role="alert" class="error"></p></form>
+<main><section id="login" class="card"><h1>発送管理にログイン</h1><p>共有されたアクセスURLを開いてください。</p><p role="alert" class="error"></p></section>
 <section id="shell" hidden><div class="toolbar"><strong id="actor"></strong><button id="sync">最新にする</button><button id="logout">ログアウト</button><span id="sync-status" class="subtle" aria-live="polite"></span></div><div id="app"></div></section></main>
 <div id="status" role="status"></div><dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 <script type="module">const stores = ['セブンイレブン','ファミリーマート','ローソン','ポスト投函'];
@@ -22,6 +22,8 @@ const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const notice = document.querySelector('#status');
 const roles = ['admin','worker','settings'];
+const LOGIN_STORAGE='shipping-production-key';
+const LOGIN_URL='https://script.google.com/macros/s/AKfycbzT3QXonaeT6gRjxGaUnmaOCKIOd6rMfHv1ZarWPR-eYXD9VFbs9-pkejyPoP86VbBcrQ/exec';
 const workerPreview=()=>account==='admin'&&role==='worker';
 const date = new Intl.DateTimeFormat('ja-JP',{dateStyle:'short',timeStyle:'short'});
 let pendingImport=null;
@@ -103,7 +105,15 @@ function renderSettings(){
   const names=(key,label)=>'<section class="card"><h2>'+label+'</h2><ul class="catalog">'+preferences[key].map((value,i)=>'<li><span>'+esc(value)+'</span>'+actions(key,i,value)+'</li>').join('')+'</ul>'+settingButton('edit',key,-1,'追加')+'</section>';
   const routes=preferences.routes.map((r,i)=>'<li><span><strong>'+esc(r.store)+' · '+esc(r.method)+'</strong><br>QR：'+qrRoles[r.qrBy]+' ／ '+flowLabel(r)+'</span>'+actions('routes',i,r.store+'・'+r.method)+'</li>').join('');
   const logs=preferences.log.map(e=>'<div class="entry">'+esc(date.format(e.at))+' · '+esc(e.text)+'</div>').join('');
-  app.innerHTML='<h1>設定</h1><div class="cards">'+names('places','発送場所')+names('methods','発送方法')+'</div><section class="card settings-routes"><h2>発送ルール</h2><p>発送場所・方法ごとにQR登録担当と進み方を設定します。</p><ul class="catalog">'+routes+'</ul>'+settingButton('edit','routes',-1,'発送ルールを追加')+'</section><details class="card settings-routes"><summary>操作ログ（'+preferences.log.length+'件）</summary>'+(logs||'<p>操作ログはありません。</p>')+'</details>';
+  app.innerHTML='<h1>設定</h1><div class="cards">'+names('places','発送場所')+names('methods','発送方法')+'</div><section class="card settings-routes"><h2>発送ルール</h2><p>発送場所・方法ごとにQR登録担当と進み方を設定します。</p><ul class="catalog">'+routes+'</ul>'+settingButton('edit','routes',-1,'発送ルールを追加')+'</section><details class="card settings-routes"><summary>操作ログ（'+preferences.log.length+'件）</summary>'+(logs||'<p>操作ログはありません。</p>')+'</details><section class="card settings-routes"><h2>アクセスURL</h2>'+btn('access-links','アクセスURLを表示')+'</section>';
+}
+async function showAccessLinks(){
+  const active=key;
+  const links=await call('accessLinks');
+  if(account!=='admin'||role!=='settings'||active!==key)return;
+  const field=(label,token)=>'<label>'+label+'<input type="text" readonly value="'+esc(LOGIN_URL+'#access='+token)+'"></label>';
+  show('アクセスURL','<p>使う人の役割に合うURLを共有してください。</p>'+field('管理者用',links.admin)+field('発送担当者用',links.worker));
+  for(const input of dialog.querySelectorAll('input'))input.addEventListener('focus',()=>input.select());
 }
 function settingButton(action,key,index,label){
   return '<button data-action="settings-'+action+'" data-key="'+key+'" data-index="'+index+'">'+label+'</button>';
@@ -424,6 +434,7 @@ async function action(event){
     renderCards();return;
   }
   if(name.startsWith('settings-')){await updateSetting(button);return;}
+  if(name==='access-links'){await showAccessLinks();return;}
   if(name==='add'){edit();return;}
   if(!item)return;
   if(workerPreview()&&name!=='qr')return;
@@ -470,31 +481,33 @@ async function sync(manual=false){
   if(manual)flash(syncStatus.textContent);
 }
 function signOut(){
-  account=null;key='';items=[];sessionStorage.removeItem('shipping-production-key');
+  account=null;key='';items=[];
+  sessionStorage.removeItem(LOGIN_STORAGE);
+  try{localStorage.removeItem(LOGIN_STORAGE);}catch(error){}
   if(dialog.open)dialog.close();app.replaceChildren();shell.hidden=true;
   document.querySelector('nav').hidden=true;
-  login.hidden=false;login.elements.key.value='';login.elements.key.focus();
+  login.hidden=false;login.querySelector('[role=alert]').textContent='';
 }
 async function signIn(value){
-  key=value.trim().toLowerCase();
+  key=value;
   try{
     const result=await call('snapshot');
     account=result.role;role=account;filter=role==='admin'?'all':'open';
     query='';storeFilter='';limit=24;
     useSnapshot(result);
-    sessionStorage.setItem('shipping-production-key',key);
+    sessionStorage.setItem(LOGIN_STORAGE,key);
+    try{localStorage.setItem(LOGIN_STORAGE,key);}catch(error){}
     login.hidden=true;shell.hidden=false;document.querySelector('nav').hidden=false;
-    login.elements.key.value='';
     syncStatus.textContent='同期 '+date.format(Date.now());
     render();
     openImport();
-  }catch(error){key='';login.querySelector('[role=alert]').textContent=error.message;}
+    return true;
+  }catch(error){
+    signOut();
+    login.querySelector('[role=alert]').textContent='アクセスURLを確認して、もう一度開いてください。';
+    return false;
+  }
 }
-login.addEventListener('submit',async event=>{
-  event.preventDefault();const button=login.querySelector('button');
-  button.disabled=true;login.querySelector('[role=alert]').textContent='';
-  try{await signIn(login.elements.key.value);}finally{button.disabled=false;}
-});
 document.querySelector('#logout').addEventListener('click',()=>{if(!saving)signOut();});
 document.querySelector('#sync').addEventListener('click',()=>sync(true));
 roles.forEach(name=>document.querySelector('#'+name).addEventListener('click',()=>{
@@ -590,8 +603,7 @@ async function openImport(){
   }catch(error){flash(error.message);}
   finally{draft.loading=false;}
 }
-google.script.url.getLocation(location=>{
-  const value=location.hash;
+function readImport(value){
   if(value?.startsWith('artery=')){
     const fragment=value.slice('artery='.length);
     if(fragment.length>18000){flash('Artery連携URLが長すぎます。');return;}
@@ -612,9 +624,19 @@ google.script.url.getLocation(location=>{
       store:hint(data.store),method:hint(data.method),patternName:hint(data.patternName),photoUrl:safeUrl(data.photoUrl)};
     openImport();
   }catch(error){flash('楽器管理からの発送依頼を読み込めませんでした。');}
+}
+google.script.url.getLocation(async ({hash})=>{
+  if(hash?.startsWith('access=')){
+    const token=hash.slice('access='.length);
+    if(/^[a-z0-9]{40}$/.test(token)&&await signIn(token))google.script.history.replace({}, {}, '');
+    else login.querySelector('[role=alert]').textContent='アクセスURLを確認して、もう一度開いてください。';
+    return;
+  }
+  readImport(hash);
+  let savedKey=sessionStorage.getItem(LOGIN_STORAGE);
+  if(!savedKey){try{savedKey=localStorage.getItem(LOGIN_STORAGE);}catch(error){}}
+  if(savedKey)await signIn(savedKey);
 });
-const savedKey=sessionStorage.getItem('shipping-production-key');
-if(savedKey)await signIn(savedKey);
 setInterval(()=>{if(!document.hidden)sync();},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
 </script></body></html>
