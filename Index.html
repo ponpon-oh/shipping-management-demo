@@ -13,7 +13,6 @@
 <script type="module">const stores = ['セブンイレブン','ファミリーマート','ローソン','ポスト投函'];
 const platforms = ['メルカリ','メルカリShops','ヤフオク','その他'];
 const states = {waiting:'梱包待ち',packed:'梱包済み',done:'発送済み',notified:'フリマサイト発送通知済み',cancelled:'キャンセル'};
-const statuses = ['waiting','packed','done','notified'];
 const isShipped = item => ['done','notified'].includes(item.state);
 const isOpen = item => ['waiting','packed'].includes(item.state);
 
@@ -40,7 +39,7 @@ const filters = {
   waiting:[states.waiting,i=>i.state==='waiting'],packed:[states.packed,i=>i.state==='packed'],
   done:[states.done,i=>i.state==='done'],notified:[states.notified,i=>i.state==='notified'],
   qr:['QRコード未登録',needsQr],
-  notification:['発送通知未処理',i=>i.state==='done'],cancelled:[states.cancelled,i=>i.state==='cancelled']
+  notification:['発送通知未処理',i=>i.state==='done'&&!i.flow.skipNotification],cancelled:[states.cancelled,i=>i.state==='cancelled']
 };
 const post = item => item.store === 'ポスト投函';
 const safeUrl = value => {
@@ -52,7 +51,22 @@ const defaults = () => ({places:[...stores],methods:['宅急便','宅急便コ�
 const qrRoles={admin:'管理者',worker:'発送担当者',none:'登録不要'};
 const defaultFlow=store=>store==='ポスト投函'?{qrBy:'worker',pack:false}:{qrBy:'admin',pack:true};
 const withFlow=item=>({...item,flow:item.flow??{...defaultFlow(item.store),...(item.qrRequired===false&&!post(item)?{qrBy:'none'}:{})}});
-const flowLabel=flow=>flow.pack?'梱包済みを経由':'直接発送済み';
+const flowLabel=flow=>flow.skipNotification?'直接発送済み（発送通知不要）':flow.pack?'梱包済みを経由':'直接発送済み';
+function undoTarget(item){
+  const last=item.statusHistory?.[0];
+  if(last)return last.kind==='move'&&last.to===item.state&&(role==='admin'||last.by==='worker')?last.from:null;
+  return role==='admin'?({packed:'waiting',done:item.flow.pack?'packed':'waiting',notified:'done'}[item.state]??null):null;
+}
+function statusLog(item){
+  const logs=item.statusHistory??[];
+  const format=entry=>date.format(entry.at)+' · '+(entry.by==='worker'?'発送担当者':'管理者')+' · '+
+    (entry.kind==='create'?'依頼登録':entry.kind==='route'?'発送ルールを変更':entry.kind==='undo'?'状態を戻す':'状態を変更')+
+    ' · '+(entry.from?states[entry.from]+' → ':'')+states[entry.to];
+  const log=logs.length?'<details class="subtle"><summary>操作ログ '+logs.length+'件 · '+esc(format(logs[0]))+'</summary><ol>'+
+    logs.map(entry=>'<li>'+esc(format(entry))+'</li>').join('')+'</ol></details>':'<span class="subtle">操作ログはありません</span>';
+  const undo=undoTarget(item)&&!workerPreview()?btn('undo','直前の操作を戻す'):'';
+  return '<div class="line">'+log+undo+'</div>';
+}
 const defaultRoutes=()=>[
   ['宅急便','宅急便コンパクト'],['宅急便','宅急便コンパクト','ゆうパケット'],['ゆうパケット','ゆうパック'],['ゆうパケットポスト','ゆうパケットポストmini']
 ].flatMap((methods,index)=>methods.map(method=>({store:stores[index],method,...defaultFlow(stores[index])})));
@@ -60,19 +74,19 @@ let preferences={...defaults(),routes:defaultRoutes()};
 function card(item){
   const actions = [];
   if(item.flow.qrBy===role&&!['notified','cancelled'].includes(item.state))actions.push(btn('upload',item.qr?'QRを差し替え':'QRを登録'));
-  if((role==='admin'&&isOpen(item))||(role==='worker'&&item.state==='done')) actions.push(btn('line','LINEで共有'));
+  if((role==='admin'&&isOpen(item))||(role==='worker'&&item.state==='done'&&!item.flow.skipNotification)) actions.push(btn('line','LINEで共有'));
   if(item.qr) actions.push(btn('qr','QRコード表示',role==='worker'&&item.state==='packed'?'primary':''));
   if(role==='worker'){
     if(item.state==='waiting'&&item.flow.pack) actions.push(btn('pack','梱包完了','primary'));
     if(item.state==='packed'||(!item.flow.pack&&isOpen(item))) actions.push(needsQr(item) ? '<button disabled>発送完了（QR未登録）</button>' : btn('ship','発送完了',item.qr?'':'primary'));
   }else if(item.state!=='cancelled'){
     actions.push(btn('edit','編集'));
-    if(item.state==='done') actions.push(btn('notify','発送通知済みにする','primary'));
-    if(item.state!=='waiting') actions.push(btn('undo','状態を戻す'));
+    if(item.state==='done'&&!item.flow.skipNotification) actions.push(btn('notify','発送通知済みにする','primary'));
     if(isOpen(item)) actions.push(btn('cancel','キャンセル','danger'));
   }
   const controls=workerPreview()?actions.map(html=>html.includes('data-action="qr"')?html:html.replace('<button','<button disabled')):actions;
   return `<article class="card" data-id="${item.id}"><div class="line"><span class="badge ${item.state}">${states[item.state]}</span><span class="subtle">${esc(item.code)}</span></div>
+  ${item.state==='done'&&item.flow.skipNotification?'<p class="subtle">発送通知不要</p>':''}${statusLog(item)}
   ${item.external?.source==='artery'?`<p class="subtle">Artery ${esc(item.external.sourceOrderId)} · 荷物 ${esc(item.external.parcelId)}</p>`:''}
   <h2>${esc(item.name)}</h2>${safeUrl(item.photoUrl)?`<p class="photo"><a href="${esc(safeUrl(item.photoUrl))}" target="_blank" rel="noopener noreferrer">${esc(safeUrl(item.photoUrl))}</a></p>`:""}<div>${esc(item.store)} · ${esc(item.method)}</div><div class="subtle">${esc(item.platform)}${item.location ? ` · 保管場所 ${esc(item.location)}` : ''}</div>
   ${item.patternName ? `<div class="subtle">送料パターン ${esc(item.patternName)}</div>` : ''}${item.instructions ? `<p class="instructions">${esc(item.instructions)}</p>` : ''}<div class="badges">${badges(item)}</div><div class="actions">${controls.join('')}</div></article>`;
@@ -144,11 +158,11 @@ function updateSetting(button){
     if(!preferences.places.length||!preferences.methods.length)throw Error('先に発送場所と発送方法を登録してください。');
     const current=entry??defaultFlow(preferences.places[0]);
     const fields=formFields([['発送場所','store',entry?.store,preferences.places],['発送方法','method',entry?.method,preferences.methods]]);
-    show(entry?'発送ルールを変更':'発送ルールを追加','<form>'+fields+'<label>QR登録担当<select name="qrBy">'+options(Object.entries(qrRoles),current.qrBy)+'</select></label><label>ステータスの進み方<select name="pack">'+options([['yes','梱包待ち → 梱包済み → 発送済み'],['no','梱包待ち → 発送済み']],current.pack?'yes':'no')+'</select></label><button class="primary" type="submit">保存する</button></form>');
+    show(entry?'発送ルールを変更':'発送ルールを追加','<form>'+fields+'<label>QR登録担当<select name="qrBy">'+options(Object.entries(qrRoles),current.qrBy)+'</select></label><label>ステータスの進み方<select name="pack">'+options([['yes','梱包待ち → 梱包済み → 発送済み'],['no','梱包待ち → 発送済み'],['skip','梱包待ち → 発送済み（発送通知不要）']],current.skipNotification?'skip':current.pack?'yes':'no')+'</select></label><button class="primary" type="submit">保存する</button></form>');
     handleForm(form=>{
       const values=Object.fromEntries(new FormData(form));
       if(list.some((r,i)=>i!==index&&r.store===values.store&&r.method===values.method))throw Error('この組み合わせはすでに登録されています。');
-      const route={...values,pack:values.pack==='yes'};
+      const route={...values,pack:values.pack==='yes',...(values.pack==='skip'?{skipNotification:true}:{})};
       return persist({routes:replace(route)},'発送ルールを保存 — '+route.store+' · '+route.method);
     });
     return;
@@ -344,9 +358,13 @@ function acceptItem(item,text){
   didSave(text);
 }
 async function put(item,text,operation='transition',before){
-  if(operation==='transition'){
+  if(operation==='transition'||operation==='undo'){
     try{
-      await updating(async()=>acceptItem(await call('orderUpdate',item.version,{id:item.id,state:item.state},operation,before),text));
+      await updating(async()=>{
+        const saved=await call('orderUpdate',item.version,{id:item.id,state:item.state},operation,before);
+        if(!filters[filter][1](saved))filter=role==='admin'?'all':saved.state==='waiting'?'open':saved.state;
+        acceptItem(saved,text);
+      });
     }catch(error){
       if(error.message.includes('操作し直してください')){
         if(dialog.open)dialog.close();
@@ -443,8 +461,8 @@ async function action(event){
   if(name==='line'){shareLine(item);return;}
   if(name==='upload'&&item.flow.qrBy===role){upload(item);return;}
   if(name==='undo'){
-    const previous=!item.flow.pack&&item.state==='done'?'waiting':statuses[statuses.indexOf(item.state)-1];
-    if(previous)confirmAction('状態を戻す',`${itemInfo(item)}<p>「${states[previous]}」に戻します。</p>`,'状態を戻す',()=>put({...item,state:previous},'状態を戻しました','transition',item));
+    const previous=undoTarget(item);
+    if(previous)confirmAction('状態を戻す',`${itemInfo(item)}<p>「${states[previous]}」に戻します。</p>`,'状態を戻す',()=>put({...item,state:previous},'状態を戻しました','undo',item));
     return;
   }
   if(name==='ship'&&needsQr(item)){flash('先に'+qrRoles[item.flow.qrBy]+'がQR画像を登録してください');return;}

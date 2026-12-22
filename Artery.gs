@@ -156,8 +156,8 @@ function arterySave(key,fragment,submission) {
       }).join('\n');
       if(instructions.length>ARTERY_MEMO_LIMIT)throw Error('荷物'+number+'の発送メモが'+ARTERY_MEMO_LIMIT+'文字を超えています。内訳は省略せず、登録を中止しました。');
       return {id:arteryId_(payload,number),code:representative.code,name:representative.name,platform:payload.platform,
-        store:route.store,method:route.method,patternName,location:'',instructions,photoUrl,flow:{qrBy:route.qrBy,pack:route.pack},
-        state:'waiting',created:TS(),qr:null,external:{source:'artery',sourceOrderId:payload.sourceOrderId,parcelGroupId:payload.parcelGroupId,
+        store:route.store,method:route.method,patternName,location:'',instructions,photoUrl,flow:orderFlow_(route),
+        state:'waiting',created:TS(),qr:null,statusHistory:[{at:TS(),by:'admin',from:null,to:'waiting',kind:'create'}],external:{source:'artery',sourceOrderId:payload.sourceOrderId,parcelGroupId:payload.parcelGroupId,
           number,parcelId:payload.parcelGroupId+':'+number,fingerprint,assignment:grid,items:parts}};
     });
     // Prepare every row before writing. The same lock covers the duplicate lookup and the batch write.
