@@ -8,6 +8,7 @@ const SETTINGS_FIELDS = ['places','methods','routes'];
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('発送管理')
+    .setFaviconUrl('https://raw.githubusercontent.com/ponpon-oh/shipping-management-demo/production/parcel-icon.png')
     .addMetaTag('viewport','width=device-width, initial-scale=1');
 }
 
@@ -48,6 +49,11 @@ function context_(key) {
 }
 function view_(item,revision) {
   return {...item,qr:item.qr ? true : null,qrRevision:item.qrRevision??(item.qr?1:0),stateRevision:item.stateRevision??0,version:revision};
+}
+function accessLinks(key) {
+  if(context_(key).role!=='admin')throw Error('管理者のみアクセスURLを表示できます。');
+  const props=PropertiesService.getScriptProperties();
+  return {admin:props.getProperty('ADMIN_KEY'),worker:props.getProperty('WORKER_KEY')};
 }
 function sameField_(a,b) {
   if(a==null||b==null)return (a??'')===(b??'');
