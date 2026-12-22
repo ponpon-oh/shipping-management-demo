@@ -142,7 +142,8 @@ function settingsUpdate(key,version,input,before) {
     if(!Array.isArray(input.routes)||input.routes.length>200)throw Error('発送ルールは200件まで登録できます。');
     const routes=input.routes.map(r=>{
       if(!places.includes(r.store)||!methods.includes(r.method)||!['admin','worker','none'].includes(r.qrBy)||typeof r.pack!=='boolean')throw Error('発送ルールを確認してください。');
-      return {store:r.store,method:r.method,qrBy:r.qrBy,pack:r.pack};
+      if(r.skipNotification!==undefined&&(r.skipNotification!==true||r.pack))throw Error('発送通知不要は、梱包済みを経由しないルールで選択してください。');
+      return {store:r.store,method:r.method,...orderFlow_(r)};
     });
     if(new Set(routes.map(r=>JSON.stringify([r.store,r.method]))).size!==routes.length)throw Error('発送ルールが重複しています。');
     const updated={places,methods,routes};
@@ -172,6 +173,17 @@ function instrumentRoute(key,input) {
   const store=text_(input.store??'',100,false);
   return locked_(()=>shippingRoute_(settings_(ctx).settings?.routes??defaultRoutes_(),{store,method,patternName}));
 }
+function orderFlow_(rule) {
+  return {qrBy:rule.qrBy,pack:rule.pack,...(rule.skipNotification===true?{skipNotification:true}:{})};
+}
+function statusUndoTarget_(item,role) {
+  const last=item.statusHistory?.[0];
+  if(last){
+    if(last.kind!=='move'||last.to!==item.state)return null;
+    return role==='admin'||last.by==='worker'?last.from:null;
+  }
+  return role==='admin'?({packed:'waiting',done:item.flow.pack?'packed':'waiting',notified:'done'}[item.state]??null):null;
+}
 function orderUpdate(key,version,input,operation,before) {
   const ctx=context_(key);
   const id=id_(input.id);
@@ -190,7 +202,7 @@ function orderUpdate(key,version,input,operation,before) {
       if(conflicts.length)return {conflicts,item:latest};
       if(ORDER_FIELDS.every(field=>sameField_(merged[field],old[field])))return latest;
       input=merged;
-    }else if(before&&operation==='transition'&&old){
+    }else if(before&&['transition','undo'].includes(operation)&&old){
       if(before.state!==old.state||before.stateRevision!==(old.stateRevision??0)||
           before.qrRevision!==(old.qrRevision??(old.qr?1:0))||before.store!==old.store||before.method!==old.method||
           !sameField_(before.flow,old.flow))throw Error('発送状況、発送ルール、またはQR画像が変更されました。最新の表示を確認して操作し直してください。');
@@ -213,23 +225,27 @@ function orderUpdate(key,version,input,operation,before) {
       if(photoUrl&&!/^https?:\/\/[^\s]+$/i.test(photoUrl))throw Error('写真URLを確認してください。');
       item={...old,id,code:text_(input.code,100,true),name:text_(input.name,100,true),platform:text_(input.platform,100,true),
         store,method,patternName:text_(input.patternName??old?.patternName??'',100,false),location:text_(input.location??'',100,false),instructions:text_(input.instructions??'',1000,false),photoUrl,
-        flow:{qrBy:rule.qrBy,pack:rule.pack},state:changed?'waiting':old.state,created:old?.created??TS(),qr:changed?null:old.qr,
+        flow:orderFlow_(rule),state:changed?'waiting':old.state,created:old?.created??TS(),qr:changed?null:old.qr,
         qrRevision:(old?.qrRevision??(old?.qr?1:0))+(changed&&old?1:0)};
     }else{
-      if(!old||operation!=='transition')throw Error('発送依頼が見つかりません。');
+      if(!old||!['transition','undo'].includes(operation))throw Error('発送依頼が見つかりません。');
       if(!STATE.includes(action))throw Error('無効なステータスです。');
       const canShip=old.state===(old.flow.pack?'packed':'waiting')&&(old.flow.qrBy==='none'||old.qr);
-      const back={packed:'waiting',done:old.flow.pack?'packed':'waiting',notified:'done'};
-      const allowed=ctx.role==='worker'
+      const undoTarget=statusUndoTarget_(old,ctx.role);
+      const allowed=operation==='undo'?undoTarget===action:ctx.role==='worker'
         ? (old.state==='waiting'&&old.flow.pack&&action==='packed')||(canShip&&action==='done')
-        : (old.state==='done'&&action==='notified')||back[old.state]===action||(['waiting','packed'].includes(old.state)&&action==='cancelled');
+        : (old.state==='done'&&!old.flow.skipNotification&&action==='notified')||undoTarget===action||(['waiting','packed'].includes(old.state)&&action==='cancelled');
       if(!allowed)throw Error('この操作は現在の状態では実行できません。');
       item={...old,state:action};
     }
     item.stateRevision=(old?.stateRevision??0)+(old&&old.state!==item.state?1:0);
+    if(!old||old.state!==item.state||((operation==='edit')&&(old.store!==item.store||old.method!==item.method))){
+      const kind=!old?'create':operation==='edit'?'route':operation==='undo'||statusUndoTarget_(old,ctx.role)===item.state?'undo':'move';
+      item.statusHistory=[{at:TS(),by:ctx.role,from:old?.state??null,to:item.state,kind},...(old?.statusHistory??[])].slice(0,20);
+    }
     const result=writeOrder_(ctx,record,item);
     if(old?.qr&&item.qr!==old.qr)trash_(old.qr);
-    audit_(ctx,item.code+' · '+(!old?'依頼登録':old.state===action?'依頼編集':old.state+' → '+action));
+    audit_(ctx,item.code+' · '+(!old?'依頼登録':old.state===item.state?'依頼編集':old.state+' → '+item.state));
     return operation==='instrument'?{item:result,existing:false}:result;
   });
 }
