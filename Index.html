@@ -21,6 +21,8 @@ const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const notice = document.querySelector('#status');
 const roles = ['admin','worker','settings'];
+// Increase for every published app update so an already open tab keeps its original label.
+const APP_VERSION='24';
 const LOGIN_STORAGE='shipping-production-key';
 const LOGIN_URL='https://script.google.com/macros/s/AKfycbzT3QXonaeT6gRjxGaUnmaOCKIOd6rMfHv1ZarWPR-eYXD9VFbs9-pkejyPoP86VbBcrQ/exec';
 const asWorker=()=>account==='admin'&&role==='worker';
@@ -131,7 +133,7 @@ function renderSettings(){
   const names=(key,label)=>'<section class="card"><h2>'+label+'</h2><ul class="catalog">'+preferences[key].map((value,i)=>'<li><span>'+esc(value)+'</span>'+actions(key,i,value)+'</li>').join('')+'</ul>'+settingButton('edit',key,-1,'追加')+'</section>';
   const routes=preferences.routes.map((r,i)=>'<li><span><strong>'+esc(r.store)+' · '+esc(r.method)+'</strong><br>QR：'+qrRoles[r.qrBy]+' ／ '+flowLabel(r)+'</span>'+actions('routes',i,r.store+'・'+r.method)+'</li>').join('');
   const logs=preferences.log.map(e=>'<div class="entry">'+esc(date.format(e.at))+' · '+esc(e.text)+'</div>').join('');
-  app.innerHTML='<h1>設定</h1><div class="cards">'+names('places','発送場所')+names('methods','発送方法')+'</div><section class="card settings-routes"><h2>発送ルール</h2><p>発送場所・方法ごとにQR登録担当と進み方を設定します。</p><ul class="catalog">'+routes+'</ul>'+settingButton('edit','routes',-1,'発送ルールを追加')+'</section><details class="card settings-routes"><summary>操作ログ（'+preferences.log.length+'件）</summary>'+(logs||'<p>操作ログはありません。</p>')+'</details><section class="card settings-routes"><h2>アクセスURL</h2>'+btn('access-links','アクセスURLを表示')+'</section>';
+  app.innerHTML='<h1>設定</h1><p class="subtle">アプリバージョン v'+APP_VERSION+'</p><div class="cards">'+names('places','発送場所')+names('methods','発送方法')+'</div><section class="card settings-routes"><h2>発送ルール</h2><p>発送場所・方法ごとにQR登録担当と進み方を設定します。</p><ul class="catalog">'+routes+'</ul>'+settingButton('edit','routes',-1,'発送ルールを追加')+'</section><details class="card settings-routes"><summary>操作ログ（'+preferences.log.length+'件）</summary>'+(logs||'<p>操作ログはありません。</p>')+'</details><section class="card settings-routes"><h2>アクセスURL</h2>'+btn('access-links','アクセスURLを表示')+'</section>';
   const count=items.filter(item=>item.sample).length;
   app.insertAdjacentHTML('beforeend','<section class="card settings-routes"><h2>サンプルデータ（'+count+'件）</h2>'+
     (count<20?btn('sample-add','サンプルを20件にする'):'')+(count?btn('sample-delete','サンプルを削除','danger'):'')+'</section>'+
