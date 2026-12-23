@@ -110,13 +110,37 @@ function snapshot(key) {
   const ctx=context_(key);
   return locked_(() => {
     const settings=settings_(ctx);
-    const items=rows_(ctx.orders).map(([,version,json])=>view_(JSON.parse(json),version))
-      .filter(item=>ctx.role==='admin'||item.state!=='cancelled');
-    if(ctx.role!=='admin')return {role:ctx.role,items};
+    const items=rows_(ctx.orders).map(([,version,json])=>view_(JSON.parse(json),version));
+    if(ctx.role!=='admin')return {role:ctx.role,items,...settings};
     const end=ctx.log.getLastRow();
     const start=Math.max(2,end-299);
     const log=end>=start?ctx.log.getRange(start,1,end-start+1,3).getValues().reverse().map(([at,role,text])=>({at,text:(role==='admin'?'管理者':'発送担当者')+' · '+text.trim()})):[];
     return {role:ctx.role,items,...settings,log};
+  });
+}
+function updateSample(key,operation) {
+  const ctx=context_(key);
+  if(ctx.role!=='admin')throw Error('管理者のみサンプルを操作できます。');
+  const id='00000000-0000-4000-8000-000000000001';
+  return locked_(()=>{
+    const record=find_(ctx.orders,id);
+    if(record&&!record.item.sample)throw Error('サンプル用のIDが使用されています。');
+    if(operation==='delete'){
+      if(record){
+        ctx.orders.deleteRow(record.row);
+        SpreadsheetApp.flush();
+        if(record.item.qr)trash_(record.item.qr);
+        audit_(ctx,'サンプルを削除');
+      }
+      return {id};
+    }
+    if(operation!=='add')throw Error('無効な操作です。');
+    if(record)return {item:view_(record.item,record.version)};
+    const route=(settings_(ctx).settings?.routes??defaultRoutes_())[0];
+    return {item:writeOrder_(ctx,null,{id,sample:true,code:'SAMPLE-001',name:'発送操作のサンプル',platform:'その他',
+      store:route?.store??'検証用',method:route?.method??'検証用',location:'',instructions:'操作確認用のサンプルです。',
+      created:0,state:'waiting',flow:{qrBy:'none',pack:false,skipNotification:true},qr:null,
+      statusHistory:[{at:TS(),by:'admin',from:null,to:'waiting',kind:'create'}]})};
   });
 }
 function settingsUpdate(key,version,input,before) {
