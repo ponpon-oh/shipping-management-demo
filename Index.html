@@ -6,7 +6,7 @@
 #cards{grid-template-columns:minmax(0,1fr)}
 
 [hidden]{display:none!important}#shell .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.share-link{display:inline-flex;align-items:center;padding:8px 14px;min-height:44px;background:var(--primary-blue);color:white;border-radius:9px;font-weight:700;text-decoration:none}fieldset{min-width:0;border:1px solid #dce4ea;border-radius:9px;padding:12px}fieldset label{margin:6px 0}</style></head>
-<body><header><div class="bar"><strong class="brand"><span aria-hidden="true">📦</span> 発送管理</strong><nav hidden aria-label="画面切り替え"><button id="admin">管理者</button><button id="worker">発送担当者ビュー</button><button id="settings">設定</button></nav></div></header>
+<body><header><div class="bar"><strong class="brand"><span aria-hidden="true">📦</span> 発送管理</strong><nav hidden aria-label="画面切り替え"><button id="admin">管理者</button><button id="worker">発送担当者画面</button><button id="settings">設定</button></nav></div></header>
 <main>
 <section id="shell" hidden><div class="toolbar"><strong id="actor"></strong><button id="sync">最新にする</button><button id="logout">ログアウト</button><span id="sync-status" class="subtle" aria-live="polite"></span></div><div id="app"></div></section></main>
 <div id="status" role="status"></div><dialog id="dialog" aria-labelledby="dialog-title"></dialog>
@@ -23,7 +23,7 @@ const notice = document.querySelector('#status');
 const roles = ['admin','worker','settings'];
 const LOGIN_STORAGE='shipping-production-key';
 const LOGIN_URL='https://script.google.com/macros/s/AKfycbzT3QXonaeT6gRjxGaUnmaOCKIOd6rMfHv1ZarWPR-eYXD9VFbs9-pkejyPoP86VbBcrQ/exec';
-const workerPreview=()=>account==='admin'&&role==='worker';
+const asWorker=()=>account==='admin'&&role==='worker';
 const date = new Intl.DateTimeFormat('ja-JP',{dateStyle:'short',timeStyle:'short'});
 let pendingImport=null;
 let items=[], role='worker', account=null, key='', settingsVersion=0, refreshInProgress=false, writeSequence=0;
@@ -54,7 +54,7 @@ const withFlow=item=>({...item,flow:item.flow??{...defaultFlow(item.store),...(i
 const flowLabel=flow=>flow.skipNotification?'直接発送済み（発送通知不要）':flow.pack?'梱包済みを経由':'直接発送済み';
 function undoTarget(item){
   const last=item.statusHistory?.[0];
-  if(last)return last.kind==='move'&&last.to===item.state&&(role==='admin'||last.by==='worker')?last.from:null;
+  if(last)return last.kind==='move'&&last.to===item.state&&(role==='admin'||last.by==='worker'||last.asWorker)?last.from:null;
   return role==='admin'?({packed:'waiting',done:item.flow.pack?'packed':'waiting',notified:'done'}[item.state]??null):null;
 }
 function statusLog(item){
@@ -62,7 +62,7 @@ function statusLog(item){
   const format=entry=>date.format(entry.at)+' · '+(entry.by==='worker'?'発送担当者':'管理者')+' · '+
     (entry.kind==='create'?'依頼登録':entry.kind==='route'?'発送ルールを変更':entry.kind==='undo'?'状態を戻す':'状態を変更')+
     ' · '+(entry.from?states[entry.from]+' → ':'')+states[entry.to];
-  const undo=undoTarget(item)&&!workerPreview()?btn('undo','直前の操作を戻す'):'';
+  const undo=undoTarget(item)?btn('undo','直前の操作を戻す'):'';
   return '<details class="subtle status-history"><summary>発送履歴 '+logs.length+'件</summary>'+
     (logs.length?'<ol>'+logs.map(entry=>'<li>'+esc(format(entry))+'</li>').join('')+'</ol>':'<p>発送履歴はありません</p>')+undo+'</details>';
 }
@@ -83,7 +83,7 @@ function card(item){
     if(item.state==='done'&&!item.flow.skipNotification) actions.push(btn('notify','発送通知済みにする','primary'));
     if(isOpen(item)) actions.push(btn('cancel','キャンセル','danger'));
   }
-  const controls=workerPreview()?actions.map(html=>html.includes('data-action="qr"')?html:html.replace('<button','<button disabled')):actions;
+  const controls=actions;
   return `<article class="card" data-id="${item.id}"><div class="line"><span class="badge ${item.state}">${states[item.state]}</span><span class="subtle">${esc(item.code)}</span></div>
   ${item.state==='done'&&item.flow.skipNotification?'<p class="subtle">発送通知不要</p>':''}${statusLog(item)}
   ${item.external?.source==='artery'?`<p class="subtle">Artery ${esc(item.external.sourceOrderId)} · 荷物 ${esc(item.external.parcelId)}</p>`:''}
@@ -97,7 +97,7 @@ function render(){
     tab.hidden=account!=='admin';
     tab.setAttribute('aria-pressed',String(role===name));
   }
-  document.querySelector('#actor').textContent=workerPreview()?'発送担当者ビュー（閲覧のみ）':account==='admin'?'管理者':'発送担当者';
+  document.querySelector('#actor').textContent=asWorker()?'発送担当者画面（管理者）':account==='admin'?'管理者':'発送担当者';
   if(role==='settings'){renderSettings();return;}
   const counterKeys = role==='admin'?['waiting','packed','done','qr','notification']:['waiting','packed','done'];
   const filterKeys = ['all','open',...counterKeys,'notified','cancelled'];
@@ -119,17 +119,19 @@ function renderSettings(){
   const routes=preferences.routes.map((r,i)=>'<li><span><strong>'+esc(r.store)+' · '+esc(r.method)+'</strong><br>QR：'+qrRoles[r.qrBy]+' ／ '+flowLabel(r)+'</span>'+actions('routes',i,r.store+'・'+r.method)+'</li>').join('');
   const logs=preferences.log.map(e=>'<div class="entry">'+esc(date.format(e.at))+' · '+esc(e.text)+'</div>').join('');
   app.innerHTML='<h1>設定</h1><div class="cards">'+names('places','発送場所')+names('methods','発送方法')+'</div><section class="card settings-routes"><h2>発送ルール</h2><p>発送場所・方法ごとにQR登録担当と進み方を設定します。</p><ul class="catalog">'+routes+'</ul>'+settingButton('edit','routes',-1,'発送ルールを追加')+'</section><details class="card settings-routes"><summary>操作ログ（'+preferences.log.length+'件）</summary>'+(logs||'<p>操作ログはありません。</p>')+'</details><section class="card settings-routes"><h2>アクセスURL</h2>'+btn('access-links','アクセスURLを表示')+'</section>';
-  app.insertAdjacentHTML('beforeend','<section class="card settings-routes"><h2>サンプルデータ</h2>'+
-    (items.some(item=>item.sample)?btn('sample-delete','サンプルを削除','danger'):btn('sample-add','サンプルを追加'))+'</section>');
+  const count=items.filter(item=>item.sample).length;
+  app.insertAdjacentHTML('beforeend','<section class="card settings-routes"><h2>サンプルデータ（'+count+'件）</h2>'+
+    (count<20?btn('sample-add','サンプルを20件にする'):'')+(count?btn('sample-delete','サンプルを削除','danger'):'')+'</section>'+
+    '<section class="card settings-routes"><h2>発送の対応表</h2><ul class="catalog">'+(preferences.mappings??[]).map((m,i)=>
+      '<li><span>'+esc((m.source==='artery'?'Artery':'楽器')+' · '+[m.fromMethod,m.patternName].filter(Boolean).join(' / ')+' → '+m.store+' / '+m.method)+'</span>'+
+      settingButton('edit','mappings',i,'変更')+settingButton('delete','mappings',i,'削除')+'</li>').join('')+'</ul>'+settingButton('edit','mappings',-1,'対応を追加')+'</section>');
 }
 async function updateSampleData(operation){
   await updating(async()=>{
     const result=await call('updateSample',operation);
-    if(result.item)acceptItem(result.item,'サンプルを追加しました');
-    else{
-      items=items.filter(item=>item.id!==result.id);
-      didSave('サンプルを削除しました');
-    }
+    if(result.added)items=[...result.added,...items];
+    else items=items.filter(item=>!result.removed.includes(item.id));
+    didSave(result.added?'サンプルを追加しました':'サンプルを削除しました');
   });
 }
 async function showAccessLinks(){
@@ -146,6 +148,7 @@ function settingButton(action,key,index,label){
 function updateSetting(button){
   const {key,action}=button.dataset;
   const base=preferences;
+  if(key==='mappings')return editMapping(base,Number(button.dataset.index),action);
   const index=Number(button.dataset.index), list=base[key], entry=list[index];
   const label={places:'発送場所',methods:'発送方法',routes:'発送ルール'}[key];
   const field=key==='places'?'store':'method';
@@ -184,6 +187,26 @@ function updateSetting(button){
     if(!value||list.some((v,i)=>i!==index&&v===value))throw Error('未登録の名称を入力してください。');
     const routes=entry?base.routes.map(r=>r[field]===entry?{...r,[field]:value}:r):base.routes;
     return persist({[key]:replace(value),routes},label+'を保存 — '+value);
+  });
+}
+function editMapping(base,index,action){
+  const mappings=base.mappings??[], entry=mappings[index];
+  const save=next=>commit({mappings:next},'対応表を更新しました',{...base,mappings});
+  if(action==='settings-delete'){
+    confirmAction('対応を削除','<p>この対応を削除します。</p>','削除する',()=>save(mappings.filter((_,i)=>i!==index)));
+    return;
+  }
+  const routes=base.routes;
+  if(!routes.length)throw Error('先に発送ルールを登録してください。');
+  show('発送の対応表','<form><label>連携元<select name="source">'+options([['instrument','楽器アプリ'],['artery','Artery']],entry?.source??'instrument')+'</select></label>'+formFields([
+    ['元の発送方法','fromMethod',entry?.fromMethod],['元の送料パターン','patternName',entry?.patternName]])+
+    '<label>発送管理の発送場所・発送方法<select name="route" required>'+options([['','選択してください'],...routes.map((r,i)=>[String(i),r.store+' / '+r.method])],
+      String(routes.findIndex(r=>r.store===entry?.store&&r.method===entry?.method)))+'</select></label><button class="primary" type="submit">保存する</button></form>');
+  handleForm(form=>{
+    const {source,fromMethod,patternName,route}=Object.fromEntries(new FormData(form));
+    const {store,method}=routes[Number(route)];
+    const value={source,fromMethod:fromMethod.trim(),patternName:patternName.trim(),store,method};
+    return save(entry?mappings.map((m,i)=>i===index?value:m):[...mappings,value]);
   });
 }
 
@@ -289,11 +312,11 @@ async function updating(task){
 }
 const fieldLabels={code:'商品ID',name:'商品名',platform:'販売先',store:'発送場所',method:'発送方法',
   patternName:'送料パターン',location:'保管場所',instructions:'発送メモ',photoUrl:'商品写真URL',route:'発送ルール・ステータス・QR画像',
-  places:'発送場所一覧',methods:'発送方法一覧',routes:'発送ルール一覧',qr:'QR画像'};
+  places:'発送場所一覧',methods:'発送方法一覧',routes:'発送ルール一覧',mappings:'発送の対応表',qr:'QR画像'};
 function conflictChoices(fields,latest,mine){
   const section=document.createElement('section');
   const describe=value=>value==null||value===''?'（空欄）':Array.isArray(value)
-    ?value.map(row=>typeof row==='object'?row.store+' / '+row.method+' / '+qrRoles[row.qrBy]+' / '+flowLabel(row):row).join('、')
+    ?value.map(row=>typeof row!=='object'?row:row.source?[row.source,row.fromMethod,row.patternName,row.store,row.method].filter(Boolean).join(' / '):row.store+' / '+row.method+' / '+qrRoles[row.qrBy]+' / '+flowLabel(row)).join('、')
     :String(value);
   section.innerHTML='<h3>別の端末で更新されました</h3><p>項目ごとに残す内容を選んでください。</p>'
     +fields.map(field=>'<label>'+fieldLabels[field]
@@ -373,7 +396,7 @@ async function put(item,text,operation='transition',before){
   if(operation==='transition'||operation==='undo'){
     try{
       await updating(async()=>{
-        const saved=await call('orderUpdate',item.version,{id:item.id,state:item.state},operation,before);
+        const saved=await call('orderUpdate',item.version,{id:item.id,state:item.state},operation,before,asWorker());
         if(!filters[filter][1](saved))filter=role==='admin'?'all':saved.state==='waiting'?'open':saved.state;
         acceptItem(saved,text);
       });
@@ -418,7 +441,7 @@ function upload(item){
       });
       let before=item;
       while(true){
-        const result=await call('qrUpload',item.id,item.version,file.type,base64,before);
+        const result=await call('qrUpload',item.id,item.version,file.type,base64,before,asWorker());
         if(!result.conflicts){acceptItem(result,'QR画像を保存しました');return;}
         const choices=await conflictChoices(['qr'],result.item,{});
         if(!choices)return;
@@ -472,7 +495,6 @@ async function action(event){
   }
   if(name==='add'){edit();return;}
   if(!item)return;
-  if(workerPreview()&&name!=='qr')return;
   if(name==='edit'){edit(item);return;}
   if(name==='qr'){image(item);return;}
   if(name==='line'){shareLine(item);return;}
@@ -539,7 +561,7 @@ async function signIn(value){
     return false;
   }
 }
-document.querySelector('#logout').addEventListener('click',()=>{if(!saving)signOut();});
+document.querySelector('#logout').addEventListener('click',()=>{if(!saving){google.script.history.replace({}, {}, '');signOut();}});
 document.querySelector('#sync').addEventListener('click',()=>sync(true));
 roles.forEach(name=>document.querySelector('#'+name).addEventListener('click',()=>{
   if(account!=='admin'||role===name||saving)return;
@@ -659,8 +681,7 @@ function readImport(value){
 google.script.url.getLocation(async ({hash})=>{
   if(hash?.startsWith('access=')){
     const token=hash.slice('access='.length);
-    if(/^[a-z0-9]{40}$/.test(token)&&await signIn(token))google.script.history.replace({}, {}, '');
-    else flash('アクセスURLが無効です。');
+    if(!/^[a-z0-9]{40}$/.test(token)||!await signIn(token))flash('アクセスURLが無効です。');
     return;
   }
   readImport(hash);
