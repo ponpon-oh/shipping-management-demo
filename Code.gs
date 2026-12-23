@@ -41,9 +41,9 @@ function locked_(action) {
 function context_(key) {
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('ORDERS_DB') || !props.getProperty('QR_FOLDER')) throw Error('管理者による初期設定が必要です。');
-  if (typeof key !== 'string' || !/^[a-z0-9]{40}$/.test(key)) throw Error('合言葉が正しくありません。');
+  if (typeof key !== 'string' || !/^[a-z0-9]{40}$/.test(key)) throw Error('アクセスURLが無効です。');
   const role = key === props.getProperty('ADMIN_KEY') ? 'admin' : key === props.getProperty('WORKER_KEY') ? 'worker' : null;
-  if (!role) throw Error('合言葉が正しくありません。');
+  if (!role) throw Error('アクセスURLが無効です。');
   const book = SpreadsheetApp.openById(props.getProperty('ORDERS_DB'));
   return {role,orders:book.getSheetByName('発送依頼'),settings:book.getSheetByName('設定'),log:book.getSheetByName('更新履歴'),folder:props.getProperty('QR_FOLDER')};
 }

@@ -5,9 +5,9 @@
 .places{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.places button{flex:none}.catalog{list-style:none;padding:0;margin:0 0 12px}.catalog li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #dce4ea}.catalog li span{flex:1;overflow-wrap:anywhere}.settings-routes{margin-top:12px}@media(max-width:767px){.cards{grid-template-columns:minmax(0,1fr)}}
 #cards{grid-template-columns:minmax(0,1fr)}
 
-[hidden]{display:none!important}#login{max-width:400px;margin:30px auto;display:grid;gap:12px}#shell .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.share-link{display:inline-flex;align-items:center;padding:8px 14px;min-height:44px;background:var(--primary-blue);color:white;border-radius:9px;font-weight:700;text-decoration:none}fieldset{min-width:0;border:1px solid #dce4ea;border-radius:9px;padding:12px}fieldset label{margin:6px 0}</style></head>
+[hidden]{display:none!important}#shell .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.share-link{display:inline-flex;align-items:center;padding:8px 14px;min-height:44px;background:var(--primary-blue);color:white;border-radius:9px;font-weight:700;text-decoration:none}fieldset{min-width:0;border:1px solid #dce4ea;border-radius:9px;padding:12px}fieldset label{margin:6px 0}</style></head>
 <body><header><div class="bar"><strong class="brand"><span aria-hidden="true">📦</span> 発送管理</strong><nav hidden aria-label="画面切り替え"><button id="admin">管理者</button><button id="worker">発送担当者ビュー</button><button id="settings">設定</button></nav></div></header>
-<main><section id="login" class="card"><h1>発送管理にログイン</h1><p>共有されたアクセスURLを開いてください。</p><p role="alert" class="error"></p></section>
+<main>
 <section id="shell" hidden><div class="toolbar"><strong id="actor"></strong><button id="sync">最新にする</button><button id="logout">ログアウト</button><span id="sync-status" class="subtle" aria-live="polite"></span></div><div id="app"></div></section></main>
 <div id="status" role="status"></div><dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 <script type="module">const stores = ['セブンイレブン','ファミリーマート','ローソン','ポスト投函'];
@@ -471,7 +471,6 @@ async function action(event){
   const prompt=name==='notify'?'販売サイトで発送通知を送信済みですか？':name==='ship'?(post(item)?'この商品をポストに投函しましたか？':'この商品の発送は完了しましたか？'):'この発送依頼をキャンセルしますか？';
   confirmAction(title,`${itemInfo(item)}<p>${prompt}</p>`,label,()=>put({...item,state:next},`${states[next]}にしました`,'transition',item));
 }
-const login=document.querySelector('#login');
 const shell=document.querySelector('#shell');
 const syncStatus=document.querySelector('#sync-status');
 function useSnapshot(result){
@@ -504,7 +503,6 @@ function signOut(){
   try{localStorage.removeItem(LOGIN_STORAGE);}catch(error){}
   if(dialog.open)dialog.close();app.replaceChildren();shell.hidden=true;
   document.querySelector('nav').hidden=true;
-  login.hidden=false;login.querySelector('[role=alert]').textContent='';
 }
 async function signIn(value){
   key=value;
@@ -515,14 +513,13 @@ async function signIn(value){
     useSnapshot(result);
     sessionStorage.setItem(LOGIN_STORAGE,key);
     try{localStorage.setItem(LOGIN_STORAGE,key);}catch(error){}
-    login.hidden=true;shell.hidden=false;document.querySelector('nav').hidden=false;
+    shell.hidden=false;document.querySelector('nav').hidden=false;
     syncStatus.textContent='同期 '+date.format(Date.now());
     render();
     openImport();
     return true;
   }catch(error){
     signOut();
-    login.querySelector('[role=alert]').textContent='アクセスURLを確認して、もう一度開いてください。';
     return false;
   }
 }
@@ -647,7 +644,7 @@ google.script.url.getLocation(async ({hash})=>{
   if(hash?.startsWith('access=')){
     const token=hash.slice('access='.length);
     if(/^[a-z0-9]{40}$/.test(token)&&await signIn(token))google.script.history.replace({}, {}, '');
-    else login.querySelector('[role=alert]').textContent='アクセスURLを確認して、もう一度開いてください。';
+    else flash('アクセスURLが無効です。');
     return;
   }
   readImport(hash);
