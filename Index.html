@@ -68,7 +68,7 @@ function undoIndex(item){
 let historyOpen=false;
 function renderHistory(){
   const target=document.querySelector('#shipping-history');
-  const format=entry=>date.format(entry.at)+' · '+(entry.by==='worker'?'発送担当者':'管理者')+' · '+
+  const format=(item,entry)=>date.format(entry.at)+' · '+(entry.by==='worker'?'発送担当者':'管理者')+' · '+
     (entry.kind==='create'?'依頼登録':entry.kind==='route'?'発送ルールを変更':entry.kind==='undo'?'状態を戻す':'状態を変更')+
     ' · '+(entry.from?stateLabel(item,entry.from)+' → ':'')+stateLabel(item,entry.to);
   const groups=items.filter(item=>item.statusHistory?.length)
@@ -77,7 +77,7 @@ function renderHistory(){
     (groups.map(item=>{
       const available=undoIndex(item);
       return '<section class="entry" data-id="'+esc(item.id)+'"><h2>'+esc(item.code+' · '+item.name)+'</h2><ul class="catalog">'+
-        item.statusHistory.map((entry,i)=>'<li><span>'+esc(format(entry))+(entry.reverted?' · 取消済み':'')+'</span>'+
+        item.statusHistory.map((entry,i)=>'<li><span>'+esc(format(item,entry))+(entry.reverted?' · 取消済み':'')+'</span>'+
           (entry.kind==='move'&&!entry.reverted?'<button type="button" class="danger" data-action="undo" data-index="'+i+'"'+
             (available===i?'':' disabled title="後続の操作を先に取り消してください"')+'>削除</button>':'')+'</li>').join('')+'</ul></section>';
     }).join('')||'<p>発送履歴はありません。</p>')+'</details>';
