@@ -3,7 +3,7 @@ const MIME = ['image/png','image/jpeg','image/webp'];
 const STATE = ['waiting','packed','done','notified','cancelled'];
 const TS = () => Date.now();
 const ORDER_FIELDS = ['code','name','platform','store','method','patternName','location','instructions','photoUrl'];
-const SETTINGS_FIELDS = ['places','methods','routes'];
+const SETTINGS_FIELDS = ['places','methods','routes','mappings'];
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
@@ -121,26 +121,38 @@ function snapshot(key) {
 function updateSample(key,operation) {
   const ctx=context_(key);
   if(ctx.role!=='admin')throw Error('管理者のみサンプルを操作できます。');
-  const id='00000000-0000-4000-8000-000000000001';
   return locked_(()=>{
-    const record=find_(ctx.orders,id);
-    if(record&&!record.item.sample)throw Error('サンプル用のIDが使用されています。');
+    const records=rows_(ctx.orders).map(([id,,json],i)=>({id,row:i+2,item:JSON.parse(json)}));
+    const ids=Array.from({length:20},(_,i)=>'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'));
+    const samples=records.filter(r=>ids.includes(r.id)&&r.item.sample===true);
     if(operation==='delete'){
-      if(record){
+      for(const record of samples.reverse()){
         ctx.orders.deleteRow(record.row);
-        SpreadsheetApp.flush();
         if(record.item.qr)trash_(record.item.qr);
-        audit_(ctx,'サンプルを削除');
       }
-      return {id};
+      if(samples.length)audit_(ctx,'サンプルを削除');
+      return {removed:samples.map(r=>r.id)};
     }
     if(operation!=='add')throw Error('無効な操作です。');
-    if(record)return {item:view_(record.item,record.version)};
-    const route=(settings_(ctx).settings?.routes??defaultRoutes_())[0];
-    return {item:writeOrder_(ctx,null,{id,sample:true,code:'SAMPLE-001',name:'発送操作のサンプル',platform:'その他',
-      store:route?.store??'検証用',method:route?.method??'検証用',location:'',instructions:'操作確認用のサンプルです。',
-      created:0,state:'waiting',flow:{qrBy:'none',pack:false,skipNotification:true},qr:null,
-      statusHistory:[{at:TS(),by:'admin',from:null,to:'waiting',kind:'create'}]})};
+    if(records.some(r=>ids.includes(r.id)&&r.item.sample!==true))throw Error('サンプル用のIDが使用されています。');
+    const routes=settings_(ctx).settings?.routes??defaultRoutes_();
+    const existing=new Set(samples.map(r=>r.id));
+    const added=ids.flatMap((id,i)=>{
+      if(existing.has(id))return [];
+      const route=routes[i%routes.length];
+      const state=['waiting','waiting','packed','done','notified'][i%5];
+      return [{id,sample:true,code:'SAMPLE-'+String(i+1).padStart(3,'0'),name:'発送操作のサンプル '+(i+1),platform:'その他',
+        store:route?.store??'検証用',method:route?.method??'検証用',location:'',instructions:'操作確認用のサンプルです。',
+        created:0,state,flow:{qrBy:'none',pack:i%2===0||state==='packed'},qr:null,
+        statusHistory:[{at:TS(),by:'admin',from:null,to:state,kind:'create'}]}];
+    });
+    if(added.length){
+      const start=ctx.orders.getLastRow()+1;
+      const limit=ctx.orders.getMaxRows();
+      if(start+added.length-1>limit)ctx.orders.insertRowsAfter(limit,start+added.length-1-limit);
+      ctx.orders.getRange(start,1,added.length,3).setValues(added.map(item=>[item.id,1,JSON.stringify(item)]));
+    }
+    return {added:added.map(item=>view_(item,1))};
   });
 }
 function settingsUpdate(key,version,input,before) {
@@ -150,7 +162,7 @@ function settingsUpdate(key,version,input,before) {
     const existing=settings_(ctx);
     if(before){
       const routes=defaultRoutes_();
-      const current=existing.settings??{places:[...new Set(routes.map(r=>r.store))],methods:[...new Set(routes.map(r=>r.method))],routes};
+      const current={mappings:[],...(existing.settings??{places:[...new Set(routes.map(r=>r.store))],methods:[...new Set(routes.map(r=>r.method))],routes})};
       const {merged,conflicts}=mergeFields_(current,input,before,SETTINGS_FIELDS);
       if(conflicts.length)return {conflicts,settings:current,version:existing.version};
       if(SETTINGS_FIELDS.every(field=>sameField_(current[field],merged[field])))return {settings:current,version:existing.version};
@@ -170,7 +182,16 @@ function settingsUpdate(key,version,input,before) {
       return {store:r.store,method:r.method,...orderFlow_(r)};
     });
     if(new Set(routes.map(r=>JSON.stringify([r.store,r.method]))).size!==routes.length)throw Error('発送ルールが重複しています。');
-    const updated={places,methods,routes};
+    const rawMappings=input.mappings??[];
+    if(!Array.isArray(rawMappings)||rawMappings.length>200)throw Error('対応表は200件までです。');
+    const mappings=rawMappings.flatMap(entry=>{
+      if(!['instrument','artery'].includes(entry.source))throw Error('連携元を確認してください。');
+      const fromMethod=text_(entry.fromMethod,100,false),patternName=text_(entry.patternName,100,false);
+      if(!fromMethod&&!patternName)throw Error('元の発送方法か送料パターンを入力してください。');
+      return routes.some(r=>r.store===entry.store&&r.method===entry.method)?[{source:entry.source,fromMethod,patternName,store:entry.store,method:entry.method}]:[];
+    });
+    if(new Set(mappings.map(r=>JSON.stringify([r.source,r.fromMethod,r.patternName]))).size!==mappings.length)throw Error('同じ入力条件の対応表がすでにあります。');
+    const updated={places,methods,routes,mappings};
     const json=JSON.stringify(updated);
     if(json.length>45000)throw Error('設定内容が上限を超えています。');
     const revision=existing.version+1;
@@ -195,7 +216,7 @@ function instrumentRoute(key,input) {
   const method=text_(input.method??'',100,false);
   const patternName=text_(input.patternName??'',100,false);
   const store=text_(input.store??'',100,false);
-  return locked_(()=>shippingRoute_(settings_(ctx).settings?.routes??defaultRoutes_(),{store,method,patternName}));
+  return locked_(()=>resolveShippingRoute_(settings_(ctx).settings,{source:'instrument',store,method,patternName}));
 }
 function orderFlow_(rule) {
   return {qrBy:rule.qrBy,pack:rule.pack,...(rule.skipNotification===true?{skipNotification:true}:{})};
@@ -204,12 +225,13 @@ function statusUndoTarget_(item,role) {
   const last=item.statusHistory?.[0];
   if(last){
     if(last.kind!=='move'||last.to!==item.state)return null;
-    return role==='admin'||last.by==='worker'?last.from:null;
+    return role==='admin'||last.by==='worker'||last.asWorker?last.from:null;
   }
   return role==='admin'?({packed:'waiting',done:item.flow.pack?'packed':'waiting',notified:'done'}[item.state]??null):null;
 }
-function orderUpdate(key,version,input,operation,before) {
+function orderUpdate(key,version,input,operation,before,asWorker) {
   const ctx=context_(key);
+  const actor=asWorker===true&&ctx.role==='admin'&&['transition','undo'].includes(operation)?'worker':ctx.role;
   const id=id_(input.id);
   return locked_(()=>{
     const record=find_(ctx.orders,id);
@@ -255,8 +277,8 @@ function orderUpdate(key,version,input,operation,before) {
       if(!old||!['transition','undo'].includes(operation))throw Error('発送依頼が見つかりません。');
       if(!STATE.includes(action))throw Error('無効なステータスです。');
       const canShip=old.state===(old.flow.pack?'packed':'waiting')&&(old.flow.qrBy==='none'||old.qr);
-      const undoTarget=statusUndoTarget_(old,ctx.role);
-      const allowed=operation==='undo'?undoTarget===action:ctx.role==='worker'
+      const undoTarget=statusUndoTarget_(old,actor);
+      const allowed=operation==='undo'?undoTarget===action:actor==='worker'
         ? (old.state==='waiting'&&old.flow.pack&&action==='packed')||(canShip&&action==='done')
         : (old.state==='done'&&!old.flow.skipNotification&&action==='notified')||undoTarget===action||(['waiting','packed'].includes(old.state)&&action==='cancelled');
       if(!allowed)throw Error('この操作は現在の状態では実行できません。');
@@ -264,8 +286,8 @@ function orderUpdate(key,version,input,operation,before) {
     }
     item.stateRevision=(old?.stateRevision??0)+(old&&old.state!==item.state?1:0);
     if(!old||old.state!==item.state||((operation==='edit')&&(old.store!==item.store||old.method!==item.method))){
-      const kind=!old?'create':operation==='edit'?'route':operation==='undo'||statusUndoTarget_(old,ctx.role)===item.state?'undo':'move';
-      item.statusHistory=[{at:TS(),by:ctx.role,from:old?.state??null,to:item.state,kind},...(old?.statusHistory??[])].slice(0,20);
+      const kind=!old?'create':operation==='edit'?'route':operation==='undo'||statusUndoTarget_(old,actor)===item.state?'undo':'move';
+      item.statusHistory=[{at:TS(),by:ctx.role,...(actor!==ctx.role?{asWorker:true}:{}),from:old?.state??null,to:item.state,kind},...(old?.statusHistory??[])].slice(0,20);
     }
     const result=writeOrder_(ctx,record,item);
     if(old?.qr&&item.qr!==old.qr)trash_(old.qr);
@@ -286,15 +308,16 @@ function writeOrder_(ctx,record,item) {
 function trash_(id) {
   try { DriveApp.getFileById(id).setTrashed(true); } catch (error) {console.warn('旧QR画像をゴミ箱に移動できませんでした');}
 }
-function qrUpload(key,id,version,mime,base64,before) {
+function qrUpload(key,id,version,mime,base64,before,asWorker) {
   const ctx=context_(key);
+  const actor=asWorker===true&&ctx.role==='admin'?'worker':ctx.role;
   id_(id);
   if(!MIME.includes(mime)||typeof base64!=='string'||base64.length>Math.ceil(LIMIT_IMAGE/3)*4)throw Error('5 MB以下のPNG・JPEG・WebPを選んでください。');
   return locked_(()=>{
     const record=find_(ctx.orders,id);
     if(!record||(!before&&record.version!==version))throw Error('依頼が更新されました。同期してから登録してください。');
     const item=record.item;
-    if(item.flow.qrBy!==ctx.role||['notified','cancelled'].includes(item.state))throw Error('このQR画像を更新できません。');
+    if(item.flow.qrBy!==actor||['notified','cancelled'].includes(item.state))throw Error('このQR画像を更新できません。');
     const latest=view_(item,record.version);
     if(before&&(before.store!==item.store||before.method!==item.method||!sameField_(before.flow,item.flow)))
       throw Error('発送ルールが変更されました。最新の表示を確認して画像を登録し直してください。');

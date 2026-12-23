@@ -119,13 +119,23 @@ function shippingRoute_(routes,{store,method,patternName}) {
   const candidates=methodRoutes.length&&patternRoutes.length?both:methodRoutes.length?methodRoutes:patternRoutes;
   return candidates.length===1?{store:candidates[0].store,method:candidates[0].method}:null;
 }
+function resolveShippingRoute_(settings,payload) {
+  const routes=settings?.routes??defaultRoutes_();
+  const matches=(settings?.mappings??[]).filter(r=>r.source===payload.source&&
+    (!r.fromMethod||r.fromMethod===payload.method)&&(!r.patternName||r.patternName===payload.patternName));
+  const specific=matches.filter(r=>r.fromMethod&&r.patternName);
+  const candidates=specific.length?specific:matches;
+  const unique=[...new Map(candidates.map(r=>[JSON.stringify([r.store,r.method]),r])).values()];
+  if(unique.length!==1)return unique.length?null:shippingRoute_(routes,payload);
+  const {store,method}=unique[0];
+  return routes.some(r=>r.store===store&&r.method===method)?{store,method}:null;
+}
 function arteryDraft(key,fragment) {
   const ctx=arteryContext_(key), payload=arteryPayload_(fragment);
   return locked_(()=>{
     const {records,first}=arteryRecords_(ctx,payload);
-    const routes=settings_(ctx).settings?.routes??defaultRoutes_();
     return {payload,existing:arterySummary_(records),assignment:first?.assignment??arteryDefaults_(payload),
-      changed:!!first&&first.fingerprint!==arteryDigest_(JSON.stringify(payload)),suggestion:shippingRoute_(routes,payload)};
+      changed:!!first&&first.fingerprint!==arteryDigest_(JSON.stringify(payload)),suggestion:resolveShippingRoute_(settings_(ctx).settings,payload)};
   });
 }
 function arterySave(key,fragment,submission) {
