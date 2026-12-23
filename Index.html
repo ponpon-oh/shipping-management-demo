@@ -22,7 +22,7 @@ const dialog = document.querySelector('#dialog');
 const notice = document.querySelector('#status');
 const roles = ['admin','worker','settings'];
 // Increase for every published app update so an already open tab keeps its original label.
-const APP_VERSION='24';
+const APP_VERSION='25';
 const LOGIN_STORAGE='shipping-production-key';
 const LOGIN_URL='https://script.google.com/macros/s/AKfycbzT3QXonaeT6gRjxGaUnmaOCKIOd6rMfHv1ZarWPR-eYXD9VFbs9-pkejyPoP86VbBcrQ/exec';
 const asWorker=()=>account==='admin'&&role==='worker';
@@ -36,12 +36,13 @@ const btn = (action,label,style='') => `<button type="button" data-action="${act
 const options = (values,current) => values.map(([value,label]) => `<option value="${esc(value)}" ${value===current?'selected':''}>${esc(label)}</option>`).join('');
 const normalize = value => value.normalize('NFKC').toLowerCase();
 const needsQr = item => isOpen(item) && item.flow.qrBy !== 'none' && !item.qr;
+const pendingNotification=item=>item.state==='done'&&!item.flow.skipNotification;
 const filters = {
   all:['すべて', () => true],open:['未発送すべて',isOpen],
   waiting:[states.waiting,i=>i.state==='waiting'],packed:[states.packed,i=>i.state==='packed'],
-  done:[states.done,i=>i.state==='done'],notified:[states.notified,i=>i.state==='notified'],
+  done:[states.done,i=>role==='admin'?pendingNotification(i):i.state==='done'],notified:[states.notified,i=>i.state==='notified'],
   qr:['QRコード未登録',needsQr],
-  notification:['発送通知未処理',i=>i.state==='done'&&!i.flow.skipNotification],cancelled:[states.cancelled,i=>i.state==='cancelled']
+  notification:['発送通知未処理',pendingNotification],cancelled:[states.cancelled,i=>i.state==='cancelled']
 };
 const post = item => item.store === 'ポスト投函';
 const safeUrl = value => {
@@ -53,7 +54,7 @@ const defaults = () => ({places:[...stores],methods:['宅急便','宅急便コ�
 const qrRoles={admin:'管理者',worker:'発送担当者',none:'登録不要'};
 const defaultFlow=store=>store==='ポスト投函'?{qrBy:'worker',pack:false}:{qrBy:'admin',pack:true};
 const withFlow=item=>({...item,flow:item.flow??{...defaultFlow(item.store),...(item.qrRequired===false&&!post(item)?{qrBy:'none'}:{})}});
-const flowLabel=flow=>flow.skipNotification?'直接発送済み（発送通知不要）':flow.pack?'発送待ちを経由':'直接発送済み';
+const flowLabel=flow=>(flow.pack?'発送待ちを経由':'直接発送済み')+(flow.skipNotification?'（発送通知不要）':'');
 function undoIndex(item){
   for(const [index,entry] of (item.statusHistory??[]).entries()){
     if(entry.kind==='route'||entry.kind==='create')break;
@@ -187,11 +188,15 @@ function updateSetting(button){
     if(!preferences.places.length||!preferences.methods.length)throw Error('先に発送場所と発送方法を登録してください。');
     const current=entry??defaultFlow(preferences.places[0]);
     const fields=formFields([['発送場所','store',entry?.store,preferences.places],['発送方法','method',entry?.method,preferences.methods]]);
-    show(entry?'発送ルールを変更':'発送ルールを追加','<form>'+fields+'<label>QR登録担当<select name="qrBy">'+options(Object.entries(qrRoles),current.qrBy)+'</select></label><label>ステータスの進み方<select name="pack">'+options([['yes','梱包待ち → 発送待ち → 発送済み'],['no','梱包待ち → 発送済み'],['skip','梱包待ち → 発送済み（発送通知不要）']],current.skipNotification?'skip':current.pack?'yes':'no')+'</select></label><button class="primary" type="submit">保存する</button></form>');
+    const step=(label,name,checked,required=false)=>'<label class="check"><input type="checkbox" name="'+name+'"'+(checked?' checked':'')+(required?' disabled':'')+'>'+label+(required?'（必須）':'')+'</label>';
+    show(entry?'発送ルールを変更':'発送ルールを追加','<form>'+fields+'<label>QR登録担当<select name="qrBy">'+options(Object.entries(qrRoles),current.qrBy)+'</select></label><fieldset><legend>ステータスの進み方</legend>'+
+      step('梱包待ち','waiting',true,true)+step('発送待ち','pack',current.pack)+step('発送済み','done',true,true)+step('発送通知済み','notify',!current.skipNotification)+
+      '</fieldset><button class="primary" type="submit">保存する</button></form>');
     handleForm(form=>{
       const values=Object.fromEntries(new FormData(form));
       if(list.some((r,i)=>i!==index&&r.store===values.store&&r.method===values.method))throw Error('この組み合わせはすでに登録されています。');
-      const route={...values,pack:values.pack==='yes',...(values.pack==='skip'?{skipNotification:true}:{})};
+      const route={store:values.store,method:values.method,qrBy:values.qrBy,pack:form.elements.pack.checked,
+        ...(!form.elements.notify.checked?{skipNotification:true}:{})};
       return persist({routes:replace(route)},'発送ルールを保存 — '+route.store+' · '+route.method);
     });
     return;
