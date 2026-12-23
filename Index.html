@@ -62,10 +62,9 @@ function statusLog(item){
   const format=entry=>date.format(entry.at)+' · '+(entry.by==='worker'?'発送担当者':'管理者')+' · '+
     (entry.kind==='create'?'依頼登録':entry.kind==='route'?'発送ルールを変更':entry.kind==='undo'?'状態を戻す':'状態を変更')+
     ' · '+(entry.from?states[entry.from]+' → ':'')+states[entry.to];
-  const log=logs.length?'<details class="subtle"><summary>操作ログ '+logs.length+'件 · '+esc(format(logs[0]))+'</summary><ol>'+
-    logs.map(entry=>'<li>'+esc(format(entry))+'</li>').join('')+'</ol></details>':'<span class="subtle">操作ログはありません</span>';
   const undo=undoTarget(item)&&!workerPreview()?btn('undo','直前の操作を戻す'):'';
-  return '<div class="line">'+log+undo+'</div>';
+  return '<details class="subtle status-history"><summary>発送履歴 '+logs.length+'件</summary>'+
+    (logs.length?'<ol>'+logs.map(entry=>'<li>'+esc(format(entry))+'</li>').join('')+'</ol>':'<p>発送履歴はありません</p>')+undo+'</details>';
 }
 const defaultRoutes=()=>[
   ['宅急便','宅急便コンパクト'],['宅急便','宅急便コンパクト','ゆうパケット'],['ゆうパケット','ゆうパック'],['ゆうパケットポスト','ゆうパケットポストmini']
@@ -74,8 +73,8 @@ let preferences={...defaults(),routes:defaultRoutes()};
 function card(item){
   const actions = [];
   if(item.flow.qrBy===role&&!['notified','cancelled'].includes(item.state))actions.push(btn('upload',item.qr?'QRを差し替え':'QRを登録'));
-  if((role==='admin'&&isOpen(item))||(role==='worker'&&item.state==='done'&&!item.flow.skipNotification)) actions.push(btn('line','LINEで共有'));
-  if(item.qr) actions.push(btn('qr','QRコード表示',role==='worker'&&item.state==='packed'?'primary':''));
+  if(!item.sample&&((role==='admin'&&isOpen(item))||(role==='worker'&&item.state==='done'&&!item.flow.skipNotification))) actions.push(btn('line','LINEで共有'));
+  if(item.qr&&(role==='admin'||item.state!=='cancelled')) actions.push(btn('qr','QRコード表示',role==='worker'&&item.state==='packed'?'primary':''));
   if(role==='worker'){
     if(item.state==='waiting'&&item.flow.pack) actions.push(btn('pack','梱包完了','primary'));
     if(item.state==='packed'||(!item.flow.pack&&isOpen(item))) actions.push(needsQr(item) ? '<button disabled>発送完了（QR未登録）</button>' : btn('ship','発送完了',item.qr?'':'primary'));
@@ -88,10 +87,10 @@ function card(item){
   return `<article class="card" data-id="${item.id}"><div class="line"><span class="badge ${item.state}">${states[item.state]}</span><span class="subtle">${esc(item.code)}</span></div>
   ${item.state==='done'&&item.flow.skipNotification?'<p class="subtle">発送通知不要</p>':''}${statusLog(item)}
   ${item.external?.source==='artery'?`<p class="subtle">Artery ${esc(item.external.sourceOrderId)} · 荷物 ${esc(item.external.parcelId)}</p>`:''}
-  <h2>${esc(item.name)}</h2>${safeUrl(item.photoUrl)?`<p class="photo"><a href="${esc(safeUrl(item.photoUrl))}" target="_blank" rel="noopener noreferrer">${esc(safeUrl(item.photoUrl))}</a></p>`:""}<div>${esc(item.store)} · ${esc(item.method)}</div><div class="subtle">${esc(item.platform)}${item.location ? ` · 保管場所 ${esc(item.location)}` : ''}</div>
+  <h2>${esc(item.name)}${item.sample?' <span class="badge">サンプル</span>':''}</h2>${safeUrl(item.photoUrl)?`<p class="photo"><a href="${esc(safeUrl(item.photoUrl))}" target="_blank" rel="noopener noreferrer">${esc(safeUrl(item.photoUrl))}</a></p>`:""}<div>${esc(item.store)} · ${esc(item.method)}</div><div class="subtle">${esc(item.platform)}${item.location ? ` · 保管場所 ${esc(item.location)}` : ''}</div>
   ${item.patternName ? `<div class="subtle">送料パターン ${esc(item.patternName)}</div>` : ''}${item.instructions ? `<p class="instructions">${esc(item.instructions)}</p>` : ''}<div class="badges">${badges(item)}</div><div class="actions">${controls.join('')}</div></article>`;
 }
-function visibleItems(){return items.filter(item=>role==='admin'||item.state!=='cancelled');}
+function visibleItems(){return items;}
 function render(){
   for(const name of roles){
     const tab=document.querySelector('#'+name);
@@ -101,7 +100,7 @@ function render(){
   document.querySelector('#actor').textContent=workerPreview()?'発送担当者ビュー（閲覧のみ）':account==='admin'?'管理者':'発送担当者';
   if(role==='settings'){renderSettings();return;}
   const counterKeys = role==='admin'?['waiting','packed','done','qr','notification']:['waiting','packed','done'];
-  const filterKeys = role==='admin'?['all','open',...counterKeys,'notified','cancelled']:['open',...counterKeys];
+  const filterKeys = ['all','open',...counterKeys,'notified','cancelled'];
   app.innerHTML = `<div class="heading"><h1>${role==='admin'?'発送管理':'発送する商品'}</h1>${role==='admin'?btn('add','＋ 発送依頼を追加','primary'):''}</div>
   <div class="stats">${counterKeys.map(key=>`<button data-action="stat" data-filter="${key}" aria-pressed="${filter===key}">${filters[key][0]}<strong>${visibleItems().filter(filters[key][1]).length}件</strong></button>`).join('')}</div>
   <div class="places" role="group" aria-label="発送先">${[['','全発送先'],...[...new Set([...preferences.places,...items.map(i=>i.store)])].map(v=>[v,v])].map(([value,label])=>'<button data-action="place" data-place="'+esc(value)+'" aria-pressed="'+(storeFilter===value)+'">'+esc(label)+'</button>').join('')}</div>
@@ -120,6 +119,18 @@ function renderSettings(){
   const routes=preferences.routes.map((r,i)=>'<li><span><strong>'+esc(r.store)+' · '+esc(r.method)+'</strong><br>QR：'+qrRoles[r.qrBy]+' ／ '+flowLabel(r)+'</span>'+actions('routes',i,r.store+'・'+r.method)+'</li>').join('');
   const logs=preferences.log.map(e=>'<div class="entry">'+esc(date.format(e.at))+' · '+esc(e.text)+'</div>').join('');
   app.innerHTML='<h1>設定</h1><div class="cards">'+names('places','発送場所')+names('methods','発送方法')+'</div><section class="card settings-routes"><h2>発送ルール</h2><p>発送場所・方法ごとにQR登録担当と進み方を設定します。</p><ul class="catalog">'+routes+'</ul>'+settingButton('edit','routes',-1,'発送ルールを追加')+'</section><details class="card settings-routes"><summary>操作ログ（'+preferences.log.length+'件）</summary>'+(logs||'<p>操作ログはありません。</p>')+'</details><section class="card settings-routes"><h2>アクセスURL</h2>'+btn('access-links','アクセスURLを表示')+'</section>';
+  app.insertAdjacentHTML('beforeend','<section class="card settings-routes"><h2>サンプルデータ</h2>'+
+    (items.some(item=>item.sample)?btn('sample-delete','サンプルを削除','danger'):btn('sample-add','サンプルを追加'))+'</section>');
+}
+async function updateSampleData(operation){
+  await updating(async()=>{
+    const result=await call('updateSample',operation);
+    if(result.item)acceptItem(result.item,'サンプルを追加しました');
+    else{
+      items=items.filter(item=>item.id!==result.id);
+      didSave('サンプルを削除しました');
+    }
+  });
 }
 async function showAccessLinks(){
   const active=key;
@@ -178,7 +189,8 @@ function updateSetting(button){
 
 function renderCards(){
   const search = normalize(query.trim());
-  const found = visibleItems().filter(item=>filters[filter][1](item)&&(!storeFilter||storeFilter===item.store)&&normalize(item.code+' '+item.name).includes(search));
+  const found = visibleItems().filter(item=>filters[filter][1](item)&&(!storeFilter||storeFilter===item.store)&&normalize(item.code+' '+item.name).includes(search))
+    .sort((a,b)=>Number(!!b.sample)-Number(!!a.sample));
   document.querySelector('#results').textContent = found.length+'件';
   document.querySelector('#cards').innerHTML = found.slice(0,limit).map(card).join('') || '<p class="empty">該当する商品はありません。</p>';
   document.querySelector('#more').innerHTML = found.length>limit ? btn('more',`もっと表示（残り ${found.length-limit}件）`) : '';
@@ -453,6 +465,11 @@ async function action(event){
   }
   if(name.startsWith('settings-')){await updateSetting(button);return;}
   if(name==='access-links'){await showAccessLinks();return;}
+  if(name==='sample-add'){await updateSampleData('add');return;}
+  if(name==='sample-delete'){
+    confirmAction('サンプルを削除','<p>サンプルの依頼と履歴を削除します。</p>','サンプルを削除する',()=>updateSampleData('delete'));
+    return;
+  }
   if(name==='add'){edit();return;}
   if(!item)return;
   if(workerPreview()&&name!=='qr')return;
@@ -475,10 +492,8 @@ const shell=document.querySelector('#shell');
 const syncStatus=document.querySelector('#sync-status');
 function useSnapshot(result){
   items=result.items.sort((a,b)=>b.created-a.created);
-  if(result.role==='admin'){
-    settingsVersion=result.version;
-    preferences={...defaults(),routes:defaultRoutes(),...result.settings,log:result.log};
-  }
+  settingsVersion=result.version;
+  preferences={...defaults(),routes:defaultRoutes(),...result.settings,log:result.log??[]};
 }
 async function sync(manual=false){
   if(!account||saving||refreshInProgress||dialog.open)return;
@@ -487,6 +502,7 @@ async function sync(manual=false){
   try{
     const result=await call('snapshot');
     if(account&&activeKey===key&&sequence===writeSequence&&!saving&&!dialog.open){
+      result.items.sort((a,b)=>b.created-a.created);
       const update=JSON.stringify(items)!==JSON.stringify(result.items)||settingsVersion!==(result.version??settingsVersion)||JSON.stringify(preferences.log)!==JSON.stringify(result.log??preferences.log);
       useSnapshot(result);
       if(update&&document.activeElement?.id!=='search')render();
@@ -508,7 +524,7 @@ async function signIn(value){
   key=value;
   try{
     const result=await call('snapshot');
-    account=result.role;role=account;filter=role==='admin'?'all':'open';
+    account=result.role;role=account;filter='all';
     query='';storeFilter='';limit=24;
     useSnapshot(result);
     sessionStorage.setItem(LOGIN_STORAGE,key);
@@ -527,7 +543,7 @@ document.querySelector('#logout').addEventListener('click',()=>{if(!saving)signO
 document.querySelector('#sync').addEventListener('click',()=>sync(true));
 roles.forEach(name=>document.querySelector('#'+name).addEventListener('click',()=>{
   if(account!=='admin'||role===name||saving)return;
-  role=name;filter=role==='admin'?'all':'open';query='';storeFilter='';limit=24;render();if(role==='admin')openImport();
+  role=name;filter='all';query='';storeFilter='';limit=24;render();if(role==='admin')openImport();
 }));
 app.addEventListener('click',event=>action(event).catch(error=>flash(error.message)));
 app.addEventListener('input',event=>{if(event.target.id==='search'){query=event.target.value;limit=24;renderCards();}});
