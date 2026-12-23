@@ -22,7 +22,7 @@ const dialog = document.querySelector('#dialog');
 const notice = document.querySelector('#status');
 const roles = ['admin','worker','settings'];
 // Increase for every published app update so an already open tab keeps its original label.
-const APP_VERSION='26';
+const APP_VERSION='27';
 const LOGIN_STORAGE='shipping-production-key';
 const LOGIN_URL='https://script.google.com/macros/s/AKfycbzT3QXonaeT6gRjxGaUnmaOCKIOd6rMfHv1ZarWPR-eYXD9VFbs9-pkejyPoP86VbBcrQ/exec';
 const asWorker=()=>account==='admin'&&role==='worker';
@@ -115,7 +115,7 @@ function render(){
   }
   document.querySelector('#actor').textContent=asWorker()?'発送担当者画面（管理者）':account==='admin'?'管理者':'発送担当者';
   if(role==='settings'){renderSettings();return;}
-  const counterKeys = role==='admin'?['waiting','packed','done','qr','notification']:['waiting','packed','done'];
+  const counterKeys = role==='admin'?['waiting','packed','qr','notification']:['waiting','packed','done'];
   const filterKeys = ['all','open',...counterKeys,'notified','cancelled'];
   app.innerHTML = `<div class="heading"><h1>${role==='admin'?'発送管理':'発送する商品'}</h1>${role==='admin'?btn('add','＋ 発送依頼を追加','primary'):''}</div>
   <div class="stats">${counterKeys.map(key=>`<button data-action="stat" data-filter="${key}" aria-pressed="${filter===key}">${filters[key][0]}<strong>${visibleItems().filter(filters[key][1]).length}件</strong></button>`).join('')}</div>
@@ -190,7 +190,7 @@ function updateSetting(button){
     const fields=formFields([['発送場所','store',entry?.store,preferences.places],['発送方法','method',entry?.method,preferences.methods]]);
     const step=(label,name,checked,required=false)=>'<label class="check"><input type="checkbox" name="'+name+'"'+(checked?' checked':'')+(required?' disabled':'')+'>'+label+(required?'（必須）':'')+'</label>';
     show(entry?'発送ルールを変更':'発送ルールを追加','<form>'+fields+'<label>QR登録担当<select name="qrBy">'+options(Object.entries(qrRoles),current.qrBy)+'</select></label><fieldset><legend>ステータスの進み方</legend>'+
-      step(states.waiting,'waiting',true,true)+step(states.packed,'pack',current.pack)+step(current.skipNotification?'発送済み（通知不要）':states.done,'done',true,true)+step(states.notified,'notify',!current.skipNotification)+
+      step(states.waiting,'waiting',true,true)+step(states.packed,'pack',current.pack)+step('発送済み','done',true,true)+step(filters.notification[0],'notify',!current.skipNotification)+
       '</fieldset><button class="primary" type="submit">保存する</button></form>');
     handleForm(form=>{
       const values=Object.fromEntries(new FormData(form));
@@ -419,7 +419,8 @@ async function put(item,text,operation='transition',before){
     try{
       await updating(async()=>{
         const saved=await call('orderUpdate',item.version,{id:item.id,state:item.state,historyIndex:item.historyIndex},operation,before,asWorker());
-        if(!filters[filter][1](saved))filter=filters[saved.state]?.[1](saved)?saved.state:'all';
+        const destination=saved.state==='done'&&role==='admin'?'notification':saved.state;
+        if(!filters[filter][1](saved))filter=filters[destination]?.[1](saved)?destination:'all';
         acceptItem(saved,text);
       });
     }catch(error){
