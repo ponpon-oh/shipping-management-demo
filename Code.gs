@@ -341,12 +341,14 @@ function qrUpload(key,id,version,mime,base64,before,asWorker) {
     return result;
   });
 }
-function qrRead(key,id) {
+function qrRead(key,id,preview=false) {
   const ctx=context_(key);
   const record=find_(ctx.orders,id_(id));
   if(!record?.item.qr||(ctx.role==='worker'&&record.item.state==='cancelled'))throw Error('QR画像がありません。');
-  const blob=DriveApp.getFileById(record.item.qr).getBlob();
-  return {mime:blob.getContentType(),base64:Utilities.base64Encode(blob.getBytes())};
+  const file=DriveApp.getFileById(record.item.qr);
+  const thumb=preview===true?file.getThumbnail():null;
+  const blob=thumb&&MIME.includes(thumb.getContentType())?thumb:file.getBlob();
+  return {mime:blob.getContentType(),base64:Utilities.base64Encode(blob.getBytes()),thumbnail:blob===thumb};
 }
 
 
