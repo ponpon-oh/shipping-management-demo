@@ -178,7 +178,7 @@ function settingsUpdate(key,version,input,before) {
     if(!Array.isArray(input.routes)||input.routes.length>200)throw Error('発送ルールは200件まで登録できます。');
     const routes=input.routes.map(r=>{
       if(!places.includes(r.store)||!methods.includes(r.method)||!['admin','worker','none'].includes(r.qrBy)||typeof r.pack!=='boolean')throw Error('発送ルールを確認してください。');
-      if(r.skipNotification!==undefined&&(r.skipNotification!==true||r.pack))throw Error('発送通知不要は、梱包済みを経由しないルールで選択してください。');
+      if(r.skipNotification!==undefined&&(r.skipNotification!==true||r.pack))throw Error('発送通知不要は、発送待ちを経由しないルールで選択してください。');
       return {store:r.store,method:r.method,...orderFlow_(r)};
     });
     if(new Set(routes.map(r=>JSON.stringify([r.store,r.method]))).size!==routes.length)throw Error('発送ルールが重複しています。');
@@ -221,13 +221,14 @@ function instrumentRoute(key,input) {
 function orderFlow_(rule) {
   return {qrBy:rule.qrBy,pack:rule.pack,...(rule.skipNotification===true?{skipNotification:true}:{})};
 }
-function statusUndoTarget_(item,role) {
-  const last=item.statusHistory?.[0];
-  if(last){
-    if(last.kind!=='move'||last.to!==item.state)return null;
-    return role==='admin'||last.by==='worker'||last.asWorker?last.from:null;
+function statusUndoIndex_(item,role) {
+  for(const [index,entry] of (item.statusHistory??[]).entries()){
+    if(entry.kind==='route'||entry.kind==='create')break;
+    if(entry.kind==='move'&&!entry.reverted){
+      return entry.to===item.state&&(role==='admin'||entry.by==='worker'||entry.asWorker)?index:-1;
+    }
   }
-  return role==='admin'?({packed:'waiting',done:item.flow.pack?'packed':'waiting',notified:'done'}[item.state]??null):null;
+  return -1;
 }
 function orderUpdate(key,version,input,operation,before,asWorker) {
   const ctx=context_(key);
@@ -277,17 +278,20 @@ function orderUpdate(key,version,input,operation,before,asWorker) {
       if(!old||!['transition','undo'].includes(operation))throw Error('発送依頼が見つかりません。');
       if(!STATE.includes(action))throw Error('無効なステータスです。');
       const canShip=old.state===(old.flow.pack?'packed':'waiting')&&(old.flow.qrBy==='none'||old.qr);
-      const undoTarget=statusUndoTarget_(old,actor);
-      const allowed=operation==='undo'?undoTarget===action:actor==='worker'
-        ? (old.state==='waiting'&&old.flow.pack&&action==='packed')||(canShip&&action==='done')
-        : (old.state==='done'&&!old.flow.skipNotification&&action==='notified')||undoTarget===action||(['waiting','packed'].includes(old.state)&&action==='cancelled');
+      const undoIndex=statusUndoIndex_(old,actor);
+      const forward=(old.state==='waiting'&&old.flow.pack&&action==='packed')||(canShip&&action==='done');
+      const allowed=operation==='undo'
+        ? !!before&&undoIndex>=0&&input.historyIndex===undoIndex&&old.statusHistory[undoIndex].from===action
+        : forward||(actor==='admin'&&((old.state==='done'&&!old.flow.skipNotification&&action==='notified')||
+          (['waiting','packed'].includes(old.state)&&action==='cancelled')));
       if(!allowed)throw Error('この操作は現在の状態では実行できません。');
       item={...old,state:action};
+      if(operation==='undo')item.statusHistory=old.statusHistory.map((entry,i)=>i===undoIndex?{...entry,reverted:true}:entry);
     }
     item.stateRevision=(old?.stateRevision??0)+(old&&old.state!==item.state?1:0);
     if(!old||old.state!==item.state||((operation==='edit')&&(old.store!==item.store||old.method!==item.method))){
-      const kind=!old?'create':operation==='edit'?'route':operation==='undo'||statusUndoTarget_(old,actor)===item.state?'undo':'move';
-      item.statusHistory=[{at:TS(),by:ctx.role,...(actor!==ctx.role?{asWorker:true}:{}),from:old?.state??null,to:item.state,kind},...(old?.statusHistory??[])].slice(0,20);
+      const kind=!old?'create':operation==='edit'?'route':operation==='undo'?'undo':'move';
+      item.statusHistory=[{at:TS(),by:ctx.role,...(actor!==ctx.role?{asWorker:true}:{}),from:old?.state??null,to:item.state,kind},...(item.statusHistory??[])].slice(0,20);
     }
     const result=writeOrder_(ctx,record,item);
     if(old?.qr&&item.qr!==old.qr)trash_(old.qr);
