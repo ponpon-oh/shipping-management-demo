@@ -27,7 +27,7 @@ const dialog = document.querySelector('#dialog');
 const notice = document.querySelector('#status');
 const roles = ['admin','worker','settings'];
 // Increase for every published app update so an already open tab keeps its original label.
-const APP_VERSION='35';
+const APP_VERSION='35.1';
 const LOGIN_STORAGE='shipping-production-key';
 const LOGIN_URL='https://ponpon-oh.github.io/shipping-management-demo/live/';
 const ENDPOINT='https://script.google.com/macros/s/AKfycbzT3QXonaeT6gRjxGaUnmaOCKIOd6rMfHv1ZarWPR-eYXD9VFbs9-pkejyPoP86VbBcrQ/exec';
@@ -161,6 +161,13 @@ function card(item){
   ${item.patternName ? `<div class="subtle">送料パターン ${esc(item.patternName)}</div>` : ''}${item.instructions ? `<p class="instructions">${esc(item.instructions)}</p>` : ''}<div class="badges">${badges(item)}</div><div class="actions">${controls.join('')}</div></article>`;
 }
 function visibleItems(){return items.filter(i=>i.arteryCancel?.review?role==='admin'&&(filter==='review'||filter==='all'):filter!=='review');}
+function displayStatus(key){
+  if(!filters[key]||key==='review'&&role!=='admin')return;
+  if(key==='review'){storeFilter='';query='';}
+  filter=key;limit=24;
+  render();
+  app.querySelector('.stats button[data-filter="'+key+'"]')?.focus();
+}
 function render(){
   for(const name of roles){
     const tab=document.querySelector('#'+name);
@@ -173,11 +180,14 @@ function render(){
   const counterKeys = role==='admin'?['waiting','packed','qr','notification','review']:['waiting','packed','done'];
   const filterKeys = ['all','open',...counterKeys,'notified','cancelled'];
   app.innerHTML = `<div class="heading"><h1>${role==='admin'?'発送管理':'発送する商品'}</h1>${role==='admin'?btn('add','＋ 発送依頼を追加','primary'):''}</div>
-  <div class="stats">${counterKeys.map(key=>`<button data-action="stat" data-filter="${key}" aria-pressed="${filter===key}">${filters[key][0]}<strong>${(key==='review'?items:items.filter(i=>!i.arteryCancel?.review)).filter(filters[key][1]).length}件</strong></button>`).join('')}</div>
+  <div class="stats">${counterKeys.map(key=>`<button type="button" data-filter="${key}" aria-pressed="${filter===key}">${filters[key][0]}<strong>${(key==='review'?items:items.filter(i=>!i.arteryCancel?.review)).filter(filters[key][1]).length}件</strong></button>`).join('')}</div>
   <div class="places" role="group" aria-label="発送先">${[['','全発送先'],...[...new Set([...preferences.places,...items.map(i=>i.store)])].map(v=>[v,v])].map(([value,label])=>'<button data-action="place" data-place="'+esc(value)+'" aria-pressed="'+(storeFilter===value)+'">'+esc(label)+'</button>').join('')}</div>
   <div class="filters"><input id="search" type="search" aria-label="商品名・商品IDで検索" placeholder="商品名・商品IDで検索" value="${esc(query)}"><select id="state" aria-label="発送状況">${options(filterKeys.map(key=>[key,filters[key][0]]),filter)}</select></div>
   <p id="results" class="subtle" aria-live="polite"></p><div id="cards" class="cards"></div><div id="more" class="tools"></div><section id="shipping-history" class="card settings-routes"></section>
 `;
+  app.querySelectorAll('.stats button[data-filter]').forEach(button=>{
+    button.addEventListener('click',()=>displayStatus(button.dataset.filter));
+  });
   renderCards();
 }
 function renderSettings(){
@@ -601,8 +611,6 @@ async function action(event){
   const name=button.dataset.action;
   const item=items.find(i=>i.id===button.closest('[data-id]')?.dataset.id);
   if(name==='artery-review'&&role==='admin'&&item?.arteryCancel?.review){openCancellation(item);return;}
-  if(name==='stat'){
-    if(button.dataset.filter==='review'){storeFilter='';query='';}filter=button.dataset.filter;limit=24;render();app.querySelector(`[data-filter="${filter}"]`).focus();return;}
   if(name==='more'){limit+=24;renderCards();return;}
   if(name==='place'){
     storeFilter=button.dataset.place;limit=24;
@@ -706,7 +714,7 @@ roles.forEach(name=>document.querySelector('#'+name).addEventListener('click',()
 app.addEventListener('click',event=>action(event).catch(error=>flash(error.message)));
 app.addEventListener('input',event=>{if(event.target.id==='search'){query=event.target.value;limit=24;renderCards();}});
 app.addEventListener('change',event=>{
-  if(event.target.id==='state'){filter=event.target.value;limit=24;render();}
+  if(event.target.id==='state')displayStatus(event.target.value);
 });
 let arteryOpening=false;
 async function openArteryImport(fragment){
