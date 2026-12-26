@@ -8,7 +8,7 @@
 [hidden]{display:none!important}#shell .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.share-link{display:inline-flex;align-items:center;padding:8px 14px;min-height:44px;background:var(--primary-blue);color:white;border-radius:9px;font-weight:700;text-decoration:none}fieldset{min-width:0;border:1px solid #dce4ea;border-radius:9px;padding:12px}fieldset label{margin:6px 0}</style></head>
 <body><header><div class="bar"><strong class="brand"><span aria-hidden="true">📦</span> 発送管理</strong><nav hidden aria-label="画面切り替え"><button id="admin">管理者</button><button id="worker">発送担当者画面</button><button id="settings">設定</button></nav></div></header>
 <main>
-<section id="shell" hidden><div class="toolbar"><strong id="actor"></strong><button id="sync">最新にする</button><button id="logout">ログアウト</button><span id="sync-status" class="subtle" aria-live="polite"></span></div><div id="app"></div></section></main>
+<section id="entry"><h1>発送管理</h1><p id="entry-message">発送一覧を読み込んでいます…</p><a id="previous" hidden rel="noreferrer" target="_blank">以前の発送管理を開く</a></section><section id="shell" hidden><div class="toolbar"><strong id="actor"></strong><button id="sync">最新にする</button><button id="logout">ログアウト</button><span id="sync-status" class="subtle" aria-live="polite"></span></div><div id="app"></div></section></main>
 <div id="status" role="status"></div><dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 <script type="module">const stores = ['セブンイレブン','ファミリーマート','ローソン','ポスト投函'];
 const platforms = ['メルカリ','メルカリShops','ヤフオク','その他'];
@@ -605,7 +605,15 @@ async function sync(manual=false){
   finally{refreshInProgress=false;}
   if(manual)flash(syncStatus.textContent);
 }
+function showEntry(){
+  document.querySelector('#entry').hidden=false;
+  document.querySelector('#entry-message').textContent='初回は以前の発送管理で「新しい発送管理を開く」を押してください。';
+  const previous=document.querySelector('#previous');
+  previous.href=ENDPOINT;
+  previous.hidden=false;
+}
 function signOut(){
+  showEntry();
   account=null;key='';items=[];
   previewGeneration++;qrCache.clear();
   sessionStorage.removeItem(LOGIN_STORAGE);
@@ -617,6 +625,7 @@ async function signIn(value){
   key=value;
   try{
     const result=await call('snapshot');
+    document.querySelector('#entry').hidden=true;
     account=result.role;role=account;filter='waiting';
     query='';storeFilter='';limit=24;
     useSnapshot(result);
@@ -759,8 +768,9 @@ function readImport(value){
   readImport(hash);
   let savedKey=sessionStorage.getItem(LOGIN_STORAGE);
   if(!savedKey){try{savedKey=localStorage.getItem(LOGIN_STORAGE);}catch(error){}}
-  if(savedKey)await signIn(savedKey);
+  if(savedKey)await signIn(savedKey);else showEntry();
 })();
+window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#access='))location.reload();});
 setInterval(()=>{if(!document.hidden)sync();},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();});
 </script></body></html>
