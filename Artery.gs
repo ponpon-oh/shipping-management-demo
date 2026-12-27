@@ -33,12 +33,14 @@ function arteryPayload_(fragment) {
   if(!raw||raw.version!==1||raw.source!=='artery'||typeof raw.requiresPackingAssignment!=='boolean')
     throw Error('対応していないArtery連携形式です。');
   if(!Array.isArray(raw.items)||raw.items.length<1||raw.items.length>30)throw Error('Arteryの明細は1〜30行にしてください。');
+  const seenLines=new Set();
   const items=raw.items.map((entry,index)=>{
     if(!entry||!Array.isArray(entry.components)||entry.components.length>30)throw Error('明細 '+(index+1)+' の構成SKUを確認してください。');
     const photoUrl=arteryText_(entry.photoUrl??'',2048,false,'写真URL');
     if(photoUrl&&!/^https:\/\/[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?(?:[/?#][^\s<>"\\]*)?$/i.test(photoUrl))
       throw Error('写真URLは公開HTTPS形式にしてください。');
     return {
+      ...(entry.lineId===undefined?{}:{lineId:arteryIdentity_(entry.lineId,'固定明細ID')}),
       code:arteryText_(entry.code,100,true,'商品コード'),
       name:arteryText_(entry.name,100,true,'商品名'),
       label:arteryText_(entry.label,180,true,'明細名'),
@@ -52,6 +54,12 @@ function arteryPayload_(fragment) {
       }))
     };
   });
+  for(const item of items){
+    if(!item.lineId)continue;
+    if(seenLines.has(item.lineId))throw Error('固定明細IDが重複しています。');
+    seenLines.add(item.lineId);
+  }
+  if(seenLines.size&&seenLines.size!==items.length)throw Error('全行に固定明細IDが必要です。');
   const count=arteryCount_(raw.parcelCount,20,'荷物数');
   if(count>items.reduce((sum,item)=>sum+item.quantity,0))throw Error('商品点数より荷物数が多くなっています。');
   if(count>1&&!raw.requiresPackingAssignment&&(items.length!==1||items[0].quantity!==count))
@@ -119,7 +127,32 @@ function shippingRoute_(routes,{store,method,patternName}) {
   const candidates=methodRoutes.length&&patternRoutes.length?both:methodRoutes.length?methodRoutes:patternRoutes;
   return candidates.length===1?{store:candidates[0].store,method:candidates[0].method}:null;
 }
+function instrumentSuggestion_(settings,payload) {
+  const routes=settings?.routes??defaultRoutes_();
+  const method=payload.method;
+  const pattern=payload.patternName;
+  const rules=(settings?.mappings??[]).filter(row=>row.source==='instrument');
+  // 過去の履歴では送料が空欄でも、同じ元の発送方法の全候補を比較する。
+  const related=rules.filter(row=>method&&row.fromMethod===method);
+  const pick=rows=>{
+    const valid=routes.filter(route=>rows.some(row=>row.store===route.store&&row.method===route.method));
+    if(valid.length!==1||payload.store&&valid[0].store!==payload.store)return null;
+    return {store:valid[0].store,method:valid[0].method};
+  };
+  if(!pattern&&related.length)return pick(related);
+  const exact=related.filter(row=>pattern&&row.patternName===pattern);
+  if(exact.length)return pick(exact);
+  const byPattern=rules.filter(row=>pattern&&row.patternName===pattern&&!row.fromMethod);
+  if(byPattern.length)return pick(byPattern);
+  if(related.length){
+    if(/mini|ミニ/i.test(pattern))return pick(related.filter(row=>/mini|ミニ/i.test(row.method)));
+    return pick(related);
+  }
+  return shippingRoute_(routes,payload);
+}
+
 function resolveShippingRoute_(settings,payload) {
+  if(payload.source==='instrument')return instrumentSuggestion_(settings,payload);
   const routes=settings?.routes??defaultRoutes_();
   const matches=(settings?.mappings??[]).filter(r=>r.source===payload.source&&
     (!r.fromMethod||r.fromMethod===payload.method)&&(!r.patternName||r.patternName===payload.patternName));
@@ -133,6 +166,8 @@ function resolveShippingRoute_(settings,payload) {
 function arteryDraft(key,fragment) {
   const ctx=arteryContext_(key), payload=arteryPayload_(fragment);
   return locked_(()=>{
+    finishCancel_(ctx,cancelLog_(ctx));
+    checkArteryDraft_(ctx,payload);
     const {records,first}=arteryRecords_(ctx,payload);
     return {payload,existing:arterySummary_(records),assignment:first?.assignment??arteryDefaults_(payload),
       changed:!!first&&first.fingerprint!==arteryDigest_(JSON.stringify(payload)),suggestion:resolveShippingRoute_(settings_(ctx).settings,payload)};
@@ -141,6 +176,8 @@ function arteryDraft(key,fragment) {
 function arterySave(key,fragment,submission) {
   const ctx=arteryContext_(key), payload=arteryPayload_(fragment);
   return locked_(()=>{
+    finishCancel_(ctx,cancelLog_(ctx));
+    checkArteryDraft_(ctx,payload);
     const {records,first}=arteryRecords_(ctx,payload);
     const fingerprint=arteryDigest_(JSON.stringify(payload));
     const existing=new Set(records.map(r=>r.item.external.number));
@@ -168,7 +205,7 @@ function arterySave(key,fragment,submission) {
       return {id:arteryId_(payload,number),code:representative.code,name:representative.name,platform:payload.platform,
         store:route.store,method:route.method,patternName,location:'',instructions,photoUrl,flow:orderFlow_(route),
         state:'waiting',created:TS(),qr:null,statusHistory:[{at:TS(),by:'admin',from:null,to:'waiting',kind:'create'}],external:{source:'artery',sourceOrderId:payload.sourceOrderId,parcelGroupId:payload.parcelGroupId,
-          number,parcelId:payload.parcelGroupId+':'+number,fingerprint,assignment:grid,items:parts}};
+          number,parcelCount:payload.parcelCount,parcelId:payload.parcelGroupId+':'+number,fingerprint,assignment:grid,items:parts}};
     });
     // Prepare every row before writing. The same lock covers the duplicate lookup and the batch write.
     const values=created.map(item=>[item.id,1,JSON.stringify(item)]);
@@ -181,4 +218,3 @@ function arterySave(key,fragment,submission) {
     return {created:created.map(item=>view_(item,1)),existing:arterySummary_(records)};
   });
 }
-
