@@ -12,6 +12,11 @@
 .cancel-lines input[readonly]{background:#eee;color:#666}
 .product-id{color:#d40000;font-size:2em;font-weight:700;line-height:1.25;overflow-wrap:anywhere;min-width:0;max-width:100%}
 .card .product-id{font-size:1.76rem}
+.product-name,.variant-value{font-size:1.76rem;line-height:1.3;font-weight:700;overflow-wrap:anywhere;min-width:0;max-width:100%}
+.card .product-name{flex:1 1 9rem;margin:10px 0}
+.variants{display:flex;flex-wrap:wrap;gap:6px 18px;margin:4px 0 12px}
+.variant-value{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.variant-value small{font-size:.87rem;color:#42576c}
 </style></head>
 <body><header><div class="bar"><strong class="brand"><span aria-hidden="true">📦</span> 発送管理</strong><nav hidden aria-label="画面切り替え"><button id="admin">管理者</button><button id="worker">発送担当者画面</button><button id="settings">設定</button></nav></div></header>
 <main>
@@ -29,7 +34,7 @@ const dialog = document.querySelector('#dialog');
 const notice = document.querySelector('#status');
 const roles = ['admin','worker','settings'];
 // Increase for every published app update so an already open tab keeps its original label.
-const APP_VERSION='35.3';
+const APP_VERSION='35.4';
 const LOGIN_STORAGE='shipping-production-key';
 const LOGIN_URL='https://ponpon-oh.github.io/shipping-management-demo/live/';
 const ENDPOINT='https://script.google.com/macros/s/AKfycbzT3QXonaeT6gRjxGaUnmaOCKIOd6rMfHv1ZarWPR-eYXD9VFbs9-pkejyPoP86VbBcrQ/exec';
@@ -75,6 +80,14 @@ function undoIndex(item){
   return -1;
 }
 let historyOpen=false;
+function productId(item){
+  return item.code?'<span class="product-id">'+esc(item.code)+'</span>':'';
+}
+function variants(item){
+  const fields=[['カラー',item.color],['サイズ',item.size]].filter(([,value])=>value);
+  if(!fields.length)return '';
+  return '<span class="variants">'+fields.map(([label,value])=>'<span class="variant-value"><small>'+label+'</small>'+esc(value)+'</span>').join('')+'</span>';
+}
 function renderHistory(){
   const target=document.querySelector('#shipping-history');
   const format=(item,entry)=>date.format(entry.at)+' · '+(entry.by==='artery'?'Artery':entry.by==='worker'?'発送担当者':'管理者')+' · '+
@@ -85,7 +98,7 @@ function renderHistory(){
   target.innerHTML='<details '+(historyOpen?'open':'')+'><summary>発送履歴（'+groups.length+'商品）</summary>'+
     (groups.map(item=>{
       const available=undoIndex(item);
-      return '<section class="entry" data-id="'+esc(item.id)+'"><h2><span class="product-id">'+esc(item.code)+'</span> · '+esc(item.name)+'</h2><ul class="catalog">'+
+      return '<section class="entry" data-id="'+esc(item.id)+'"><h2>'+(item.code?productId(item)+' · ':'')+'<span class="product-name">'+esc(item.name)+'</span></h2>'+variants(item)+'<ul class="catalog">'+
         item.statusHistory.map((entry,i)=>'<li><span>'+esc(format(item,entry))+(entry.reverted?' · 取消済み':'')+'</span>'+
           (entry.kind==='move'&&!entry.reverted&&!item.arteryCancel?.review?'<button type="button" class="danger" data-action="undo" data-index="'+i+'"'+
             (available===i?'':' disabled title="後続の操作を先に取り消してください"')+'>削除</button>':'')+'</li>').join('')+'</ul></section>';
@@ -103,8 +116,8 @@ function cancellationCard(item){
   return `<article class="card" data-id="${esc(item.id)}">
     <div class="line"><span class="badge">要確認 · ${shipped?'発送後の取消':'同梱の一部取消'}</span>
     <strong>${esc(stateLabel(item))}</strong></div>
-    <h2>${esc(item.name)}</h2>
-    <p class="muted"><span class="product-id">${esc(item.code)}</span> · ${esc(item.store)} / ${esc(item.method)}</p>
+    <h2 class="product-name">${esc(item.name)}</h2>${variants(item)}
+    <p class="muted">${item.code?productId(item)+' · ':''}${esc(item.store)} / ${esc(item.method)}</p>
     <p>Artery 出荷 ${esc(ext.sourceOrderId)} · 荷物 ${esc(ext.parcelId)}</p>
     <p>${shipped?'発送状態を保持しています。販売先の処理状況を確認してください。':'発送を保留中です。内訳を確認するまで担当者には表示されません。'}</p>
     ${btn('artery-review',shipped?'発送後の取消を確認':'内訳を確認して再開','primary')}</article>`;
@@ -115,7 +128,7 @@ function openCancellation(item){
   const shipped=flag.review==='shipped';
   const fields=ext.items.map(row=>{
     const removed=flag.lines.includes(row.lineId);
-    return '<li><p>'+esc(row.label)+' · <span class="product-id">'+esc(row.code)+'</span> × '+esc(row.quantity)+'<br>明細ID '+esc(row.lineId||'未登録')+
+    return '<li><p>'+esc(row.label)+(row.code?' · '+productId(row):'')+variants(row)+' × '+esc(row.quantity)+'<br>明細ID '+esc(row.lineId||'未登録')+
       (removed?' · 取消対象':'')+'</p>'+(shipped?'':'<label>残す数量<input name="qty" type="number" min="0" max="'+row.quantity+'" step="1" value="'+(removed?0:row.quantity)+'" '+(removed?'readonly':'')+' required></label>')+'</li>';
   }).join('');
   show('Artery 出荷取消の確認',`<form>
@@ -147,7 +160,7 @@ function card(item){
   if(item.arteryCancel?.review)return role==='admin'?cancellationCard(item):'';
   const actions = [];
   if(item.flow.qrBy===role&&!['notified','cancelled'].includes(item.state)){
-    const label=role==='admin'?(item.qr?'写真を差し替え':'写真をアップ'):(item.qr?'QRを差し替え':'QRを登録');
+    const label=role==='admin'?(item.qr?'発送情報を差し替え':'発送情報をアップ'):(item.qr?'QRを差し替え':'QRを登録');
     actions.push(btn('upload',label));
   }
   if(!item.sample&&((role==='admin'&&isOpen(item))||(role==='worker'&&item.state==='done'&&!item.flow.skipNotification))) actions.push(btn('line','LINEで共有'));
@@ -160,9 +173,9 @@ function card(item){
     if(isOpen(item)) actions.push(btn('cancel','キャンセル','danger'));
   }
   const controls=item.arteryCancel&&item.state==='cancelled'?[]:actions;
-  return `<article class="card" data-id="${item.id}"><div class="line"><span class="badge ${item.state}">${stateLabel(item)}</span><span class="product-id">${esc(item.code)}</span></div>
+  return `<article class="card" data-id="${item.id}"><div class="line"><span class="badge ${item.state}">${stateLabel(item)}</span>${productId(item)}</div>
   ${item.external?.source==='artery'?`<p class="subtle">Artery ${esc(item.external.sourceOrderId)} · 荷物 ${esc(item.external.parcelId)}</p>`:''}
-  <div class="line"><h2>${esc(item.name)}${item.sample?' <span class="badge">サンプル</span>':''}</h2>${item.state==='packed'&&item.qr?'<button class="qr-preview" data-action="qr" aria-label="発送用QRコードを拡大"><img alt="" width="72" height="72" hidden><span>QRを表示</span></button>':''}</div>${safeUrl(item.photoUrl)?`<p class="photo"><a href="${esc(safeUrl(item.photoUrl))}" target="_blank" rel="noopener noreferrer">${esc(safeUrl(item.photoUrl))}</a></p>`:""}<div>${esc(item.store)} · ${esc(item.method)}</div><div class="subtle">${esc(item.platform)}${item.location ? ` · 保管場所 ${esc(item.location)}` : ''}</div>
+  <div class="line"><h2 class="product-name">${esc(item.name)}${item.sample?' <span class="badge">サンプル</span>':''}</h2>${item.state==='packed'&&item.qr?'<button class="qr-preview" data-action="qr" aria-label="'+(item.flow.qrBy==='admin'?'発送情報を拡大':'発送用QRコードを拡大')+'"><img alt="" width="72" height="72" hidden><span>'+(item.flow.qrBy==='admin'?'発送情報':'QRを表示')+'</span></button>':''}</div>${variants(item)}${safeUrl(item.photoUrl)?`<p class="photo"><a href="${esc(safeUrl(item.photoUrl))}" target="_blank" rel="noopener noreferrer">${esc(safeUrl(item.photoUrl))}</a></p>`:""}<div>${esc(item.store)} · ${esc(item.method)}</div><div class="subtle">${esc(item.platform)}${item.location ? ` · 保管場所 ${esc(item.location)}` : ''}</div>
   ${item.patternName ? `<div class="subtle">送料パターン ${esc(item.patternName)}</div>` : ''}${item.instructions ? `<p class="instructions">${esc(item.instructions)}</p>` : ''}<div class="badges">${badges(item)}</div><div class="actions">${controls.join('')}</div></article>`;
 }
 function visibleItems(){return items.filter(i=>i.arteryCancel?.review?role==='admin'&&(filter==='review'||filter==='all'):filter!=='review');}
@@ -187,7 +200,7 @@ function render(){
   app.innerHTML = `<div class="heading"><h1>${role==='admin'?'発送管理':'発送する商品'}</h1>${role==='admin'?btn('add','＋ 発送依頼を追加','primary'):''}</div>
   <div class="stats">${counterKeys.map(key=>`<button type="button" data-filter="${key}" aria-pressed="${filter===key}">${filters[key][0]}<strong>${(key==='review'?items:items.filter(i=>!i.arteryCancel?.review)).filter(filters[key][1]).length}件</strong></button>`).join('')}</div>
   <div class="places" role="group" aria-label="発送先">${[['','全発送先'],...[...new Set([...preferences.places,...items.map(i=>i.store)])].map(v=>[v,v])].map(([value,label])=>'<button data-action="place" data-place="'+esc(value)+'" aria-pressed="'+(storeFilter===value)+'">'+esc(label)+'</button>').join('')}</div>
-  <div class="filters"><input id="search" type="search" aria-label="商品名・商品IDで検索" placeholder="商品名・商品IDで検索" value="${esc(query)}"><select id="state" aria-label="発送状況">${options(filterKeys.map(key=>[key,filters[key][0]]),filter)}</select></div>
+  <div class="filters"><input id="search" type="search" aria-label="商品名・商品ID・カラー・サイズで検索" placeholder="商品名・商品ID・カラー・サイズで検索" value="${esc(query)}"><select id="state" aria-label="発送状況">${options(filterKeys.map(key=>[key,filters[key][0]]),filter)}</select></div>
   <p id="results" class="subtle" aria-live="polite"></p><div id="cards" class="cards"></div><div id="more" class="tools"></div><section id="shipping-history" class="card settings-routes"></section>
 `;
   app.querySelectorAll('.stats button[data-filter]').forEach(button=>{
@@ -302,7 +315,7 @@ function editMapping(base,index,action){
 
 function renderCards(){
   const search = normalize(query.trim());
-  const found = visibleItems().filter(item=>filters[filter][1](item)&&(!storeFilter||storeFilter===item.store)&&normalize(item.code+' '+item.name).includes(search))
+  const found = visibleItems().filter(item=>filters[filter][1](item)&&(!storeFilter||storeFilter===item.store)&&normalize([item.code,item.name,item.color,item.size].filter(Boolean).join(' ')).includes(search))
     .sort((a,b)=>Number(!!b.sample)-Number(!!a.sample));
   document.querySelector('#results').textContent = found.length+'件';
   document.querySelector('#cards').innerHTML = found.slice(0,limit).map(card).join('') || '<p class="empty">該当する商品はありません。</p>';
@@ -320,8 +333,8 @@ function show(title,body){
   dialog.innerHTML=`<div class="heading"><h2 id="dialog-title">${title}</h2>${btn('close','閉じる')}</div>${body}<p class="error" role="alert"></p>`;
   if(!open) dialog.showModal();
 }
-function itemInfo(item){return `<p>${esc(item.name)} · <span class="product-id">${esc(item.code)}</span><br>${esc(item.store)}</p>`;}
-function formFields(fields){return fields.map(([label,name,value,choices])=>`<label>${label}${choices?`<select name="${name}">${options(choices.map(s=>[s,s]),value)}</select>`:`<input name="${name}" value="${esc(value)}" maxlength="${name==='photoUrl'?2048:100}" ${['code','name','method'].includes(name)?'required':''}>`}</label>`).join('');}
+function itemInfo(item){return `<p>${productId(item)} <span class="product-name">${esc(item.name)}</span>${variants(item)}<br>${esc(item.store)}</p>`;}
+function formFields(fields){return fields.map(([label,name,value,choices])=>`<label>${label}${choices?`<select name="${name}">${options(choices.map(s=>[s,s]),value)}</select>`:`<input name="${name}" value="${esc(value)}" maxlength="${name==='photoUrl'?2048:100}" ${['name','method'].includes(name)?'required':''}>`}</label>`).join('');}
 const configuredPlaces=()=>preferences.places.filter(store=>preferences.routes.some(route=>route.store===store));
 const configuredMethods=store=>preferences.methods.filter(method=>preferences.routes.some(route=>route.store===store&&route.method===method));
 function edit(item,draft,suggestion){
@@ -331,7 +344,7 @@ function edit(item,draft,suggestion){
   const suggested=suggestion?.store;
   show(item?'発送依頼を編集':draft?'楽器管理から発送依頼を登録':'発送依頼を追加',`<form id="edit-form">
   ${draft?`<p>出荷番号 ${esc(draft.sourceOrderId)}${draft.method?' · 元の発送方法 '+esc(draft.method):''}</p>`:''}
-  ${formFields([['商品ID','code',x.code],['商品名','name',x.name],['販売先','platform',x.platform??platforms[0],[...new Set([...platforms,...(x.platform?[x.platform]:[])])]],['発送場所','store',item?.store??suggested,draft&&!suggested?['',...locations]:locations],['発送方法','method',x.method,[]],['送料パターン（任意）','patternName',x.patternName],['商品写真URL（任意）','photoUrl',x.photoUrl],['保管場所（任意）','location',x.location]])}
+  ${formFields([['商品ID（任意）','code',x.code],['商品名','name',x.name],['カラー（任意）','color',x.color],['サイズ（任意）','size',x.size],['販売先','platform',x.platform??platforms[0],[...new Set([...platforms,...(x.platform?[x.platform]:[])])]],['発送場所','store',item?.store??suggested,draft&&!suggested?['',...locations]:locations],['発送方法','method',x.method,[]],['送料パターン（任意）','patternName',x.patternName],['商品写真URL（任意）','photoUrl',x.photoUrl],['保管場所（任意）','location',x.location]])}
   <p id="flow-preview" class="subtle"></p>
   <label>発送メモ（任意）<textarea name="instructions" maxlength="1000" rows="2">${esc(x.instructions)}</textarea></label>
   <button class="primary" type="submit">保存する</button></form>`);
@@ -354,7 +367,7 @@ function edit(item,draft,suggestion){
   handleForm(async form=>{
     const values=Object.fromEntries([...new FormData(form)].map(([key,value])=>[key,value.trim()]));
     values.store=place.value;values.method=method.value;
-    if(!values.code||!values.name||!values.store||!values.method) throw Error('商品ID・商品名・発送方法を入力してください。');
+    if(!values.name||!values.store||!values.method) throw Error('商品名・発送方法を入力してください。');
     const flow=selectedFlow();
     if(!flow)throw Error('選択した組み合わせの発送ルールを設定してください。');
     values.flow={qrBy:flow.qrBy,pack:flow.pack};
@@ -362,7 +375,7 @@ function edit(item,draft,suggestion){
     const changedRoute=item&&(item.store!==values.store||item.method!==values.method);
     const next=item ? {...item,...values,qr:changedRoute?null:item.qr,state:changedRoute&&item.state==='packed'?'waiting':item.state} : {...values,id:crypto.randomUUID(),created:Date.now(),state:'waiting',qr:null};
     if(draft){
-      await updating(async()=>{const result=await call('importInstrumentOrder',draft.sourceOrderId,next);
+      await updating(async()=>{const result=await call('importInstrumentOrder',draft.sourceOrderId,{...next,sourceProductId:draft.code});
         acceptItem(result.item,result.existing?'登録済みの発送依頼を表示しました':'楽器管理の発送依頼を登録しました');
       });
       pendingImport=null;
@@ -408,7 +421,7 @@ async function updating(task){
   saving=true;writeSequence++;
   try{await task();}finally{saving=false;}
 }
-const fieldLabels={code:'商品ID',name:'商品名',platform:'販売先',store:'発送場所',method:'発送方法',
+const fieldLabels={code:'商品ID',name:'商品名',color:'カラー',size:'サイズ',platform:'販売先',store:'発送場所',method:'発送方法',
   patternName:'送料パターン',location:'保管場所',instructions:'発送メモ',photoUrl:'商品写真URL',route:'発送ルール・ステータス・QR画像',
   places:'発送場所一覧',methods:'発送方法一覧',routes:'発送ルール一覧',mappings:'発送の対応表',qr:'QR画像'};
 function conflictChoices(fields,latest,mine){
@@ -510,7 +523,7 @@ async function put(item,text,operation='transition',before){
 }
 function shareLine(item){
   const title=role==='admin'?'発送依頼':'発送完了';
-  const text=[title,item.code+' '+item.name,item.store+' · '+item.method,'発送管理で確認：','https://script.google.com/macros/s/AKfycbzT3QXonaeT6gRjxGaUnmaOCKIOd6rMfHv1ZarWPR-eYXD9VFbs9-pkejyPoP86VbBcrQ/exec'].join('\n');
+  const text=[title,[item.code,item.name,item.color,item.size].filter(Boolean).join(' '),item.store+' · '+item.method,'発送管理で確認：','https://script.google.com/macros/s/AKfycbzT3QXonaeT6gRjxGaUnmaOCKIOd6rMfHv1ZarWPR-eYXD9VFbs9-pkejyPoP86VbBcrQ/exec'].join('\n');
   const link='https://line.me/R/share?text='+encodeURIComponent(text);
   show('LINEで共有','<p>LINEで送信先を選んでください。</p><label>共有する文章<textarea rows="6" readonly>'+esc(text)+'</textarea></label><div class="actions"><a class="share-link" target="_blank" rel="noopener noreferrer" href="'+esc(link)+'">LINEを開く</a>'+btn('copy-line','文章をコピー')+'</div>');
   const field=dialog.querySelector('textarea');
@@ -530,9 +543,9 @@ function upload(item){
   const adminPhoto=role==='admin';
   const input='<input type="file" name="image" accept="image/png,image/jpeg,image/webp"'+(adminPhoto?' hidden':' required')+'>';
   const fields=adminPhoto
-    ? input+'<img hidden alt="選択した写真"><button type="button" data-pick>写真を選び直す</button>'
+    ? input+'<img hidden alt="選択した発送情報"><button type="button" data-pick>発送情報を選び直す</button>'
     : '<label>QRコードのスクリーンショット（PNG／JPEG／WebP・5 MBまで）'+input+'</label>';
-  show(adminPhoto?'発送担当者に渡す写真をアップ':'管理者に渡すQRを登録',`${itemInfo(item)}<form>${fields}<button class="primary" type="submit"${adminPhoto?' disabled':''}>${adminPhoto?'写真を保存する':'画像を保存する'}</button></form>`);
+  show(adminPhoto?'発送担当者に渡す発送情報をアップ':'管理者に渡すQRを登録',`${itemInfo(item)}<form>${fields}<button class="primary" type="submit"${adminPhoto?' disabled':''}>${adminPhoto?'発送情報を保存する':'画像を保存する'}</button></form>`);
   if(adminPhoto){
     const form=dialog.querySelector('form');
     const picker=form.elements.image;
@@ -582,7 +595,7 @@ function upload(item){
         let before=item;
         while(true){
           const result=await call('qrUpload',item.id,item.version,file.type,base64,before,asWorker());
-          if(!result.conflicts){acceptItem(result,adminPhoto?'写真を保存しました':'QR画像を保存しました');return;}
+          if(!result.conflicts){acceptItem(result,adminPhoto?'発送情報を保存しました':'QR画像を保存しました');return;}
           const choices=await conflictChoices(['qr'],result.item,{});
           if(!choices)return;
           if(choices.qr==='latest'){acceptItem(result.item,'最新のQR画像を保持しました');return;}
@@ -628,7 +641,7 @@ function loadQrPreviews(){
   for(let lane=0;lane<Math.min(3,buttons.length);lane++)next();
 }
 async function image(item,button){
-  show('発送用QRコード',itemInfo(item)+'<p role="status">画像を読み込み中…</p><img alt="発送用QRコード" hidden>');
+  show(item.flow.qrBy==='admin'?'発送情報':'発送用QRコード',itemInfo(item)+'<p role="status">画像を読み込み中…</p><img alt="発送情報の画像" hidden>');
   const heading=dialog.querySelector('#dialog-title');
   const img=dialog.querySelector('img');
   const status=dialog.querySelector('[role=status]');
@@ -685,7 +698,7 @@ async function action(event){
     }
     return;
   }
-  if(name==='ship'&&needsQr(item)){flash('先に'+qrRoles[item.flow.qrBy]+'がQR画像を登録してください');return;}
+  if(name==='ship'&&needsQr(item)){flash('先に'+qrRoles[item.flow.qrBy]+(item.flow.qrBy==='admin'?'が発送情報をアップしてください':'がQR画像を登録してください'));return;}
   const [next,title,label]=transitions[name];
   if(name==='pack'){await put({...item,state:next},'発送待ちにしました','transition',item);return;}
   const prompt=name==='notify'?'販売サイトで発送通知を送信済みですか？':name==='ship'?(post(item)?'この商品をポストに投函しましたか？':'この商品の発送は完了しましたか？'):'この発送依頼をキャンセルしますか？';
@@ -784,7 +797,7 @@ function renderArteryImport(fragment,data){
   const parcelFields=Array.from({length:payload.parcelCount},(_,index)=>{
     const number=index+1, record=saved.get(number);
     const quantities=payload.items.map((item,i)=>{
-      const value=getDefault(number,i), label=esc(item.label+'（全'+item.quantity+'）');
+      const value=getDefault(number,i), label=esc(item.label+'（全'+item.quantity+'）')+variants(item);
       if(!isManual&&!value)return '';
       return isManual?'<label>'+label+'<input name="q-'+number+'-'+i+'" type="number" min="0" max="'+item.quantity+'" step="1" value="'+value+'" required></label>'
         :'<li>'+label+' × '+value+'</li>';
@@ -862,9 +875,9 @@ function readImport(value){
   if(!value?.startsWith('instrument=')||value.length>8000)return;
   try{
     const data=JSON.parse(decodeURIComponent(value.slice('instrument='.length)));
-    if(!data||typeof data.sourceOrderId!=='string'||typeof data.code!=='string'||typeof data.name!=='string')throw Error('発送依頼の形式が無効です。');
+    if(!data||typeof data.sourceOrderId!=='string'||(data.code!=null&&typeof data.code!=='string')||typeof data.name!=='string')throw Error('発送依頼の形式が無効です。');
     const hint=value=>typeof value==='string'?value.trim().slice(0,100):'';
-    pendingImport={sourceOrderId:data.sourceOrderId,code:data.code,name:data.name,platform:data.platform,
+    pendingImport={sourceOrderId:data.sourceOrderId,code:data.code??'',name:data.name,color:hint(data.color),size:hint(data.size),platform:data.platform,
       store:hint(data.store),method:hint(data.method),patternName:hint(data.patternName),photoUrl:safeUrl(data.photoUrl)};
     openImport();
   }catch(error){flash('楽器管理からの発送依頼を読み込めませんでした。');}
