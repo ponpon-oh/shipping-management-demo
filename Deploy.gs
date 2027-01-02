@@ -2,14 +2,17 @@ const LIMIT_IMAGE = 5000000;
 const MIME = ['image/png','image/jpeg','image/webp'];
 const STATE = ['waiting','packed','done','notified','cancelled'];
 const TS = () => Date.now();
-const ORDER_FIELDS = ['code','name','platform','store','method','patternName','location','instructions','photoUrl'];
+const ORDER_FIELDS = ['code','name','color','size','platform','store','method','patternName','location','instructions','photoUrl'];
 const SETTINGS_FIELDS = ['places','methods','routes','mappings'];
 
 function doPost(e) {
   const reply = data => ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
   if(e?.pathInfo==='artery/cancel')return reply(cancelPost_(e));
   try {
-    const {method,key,args} = JSON.parse(e.postData.contents);
+    const body = JSON.parse(e.postData.contents);
+    if (!e.pathInfo && (body?.method==='arteryCancel' || (typeof body?.payload==='string' && body?.signature!==undefined && !body?.method)))
+      return reply(cancelPost_(e));
+    const {method,key,args} = body;
     const routes = {snapshot,accessLinks,updateSample,settingsUpdate,importInstrumentOrder,instrumentRoute,orderUpdate,qrUpload,qrRead,arteryDraft,arterySave,reviewArtery};
     if (!Object.prototype.hasOwnProperty.call(routes,method) || !Array.isArray(args)) throw Error('通信形式が不正です。');
     return reply({value:routes[method](key,...args)});
@@ -61,7 +64,7 @@ function context_(key) {
   return {role,orders:book.getSheetByName('発送依頼'),settings:book.getSheetByName('設定'),log:book.getSheetByName('更新履歴'),folder:props.getProperty('QR_FOLDER')};
 }
 function view_(item,revision) {
-  return {...item,qr:item.qr ? true : null,qrRevision:item.qrRevision??(item.qr?1:0),stateRevision:item.stateRevision??0,version:revision};
+  return {color:'',size:'',...item,qr:item.qr ? true : null,qrRevision:item.qrRevision??(item.qr?1:0),stateRevision:item.stateRevision??0,version:revision};
 }
 function accessLinks(key) {
   if(context_(key).role!=='admin')throw Error('管理者のみアクセスURLを表示できます。');
@@ -218,7 +221,7 @@ function importInstrumentOrder(key,sourceOrderId,input) {
   const ctx=context_(key);
   if(ctx.role!=='admin')throw Error('管理者のみ発送依頼を登録できます。');
   const source=text_(sourceOrderId,100,true);
-  const product=text_(input.code,100,true);
+  const product=text_(input.sourceProductId??input.code??'',100,false);
   const bytes=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,JSON.stringify(['instrument',source,product]));
   const h=bytes.slice(0,16).map(b=>(b&255).toString(16).padStart(2,'0')).join('');
   const id=[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20,32)].join('-');
@@ -257,7 +260,7 @@ function orderUpdate(key,version,input,operation,before,asWorker) {
     cancellationGuard_(old);
     if(before&&operation==='edit'&&old){
       if(ctx.role!=='admin')throw Error('管理者のみ発送依頼を編集できます。');
-      const {merged,conflicts}=mergeFields_(old,input.patch,before,ORDER_FIELDS);
+      const {merged,conflicts}=mergeFields_({color:'',size:'',...old},input.patch,{color:'',size:'',...before},ORDER_FIELDS);
       const routeChanged=merged.store!==old.store||merged.method!==old.method;
       const latest=view_(old,record.version);
       if(routeChanged&&(!sameField_(before.store,old.store)||!sameField_(before.method,old.method)||
@@ -286,7 +289,7 @@ function orderUpdate(key,version,input,operation,before,asWorker) {
       if(!rule)throw Error('設定に発送ルールがありません。');
       const photoUrl=text_(input.photoUrl??'',2048,false);
       if(photoUrl&&!/^https?:\/\/[^\s]+$/i.test(photoUrl))throw Error('写真URLを確認してください。');
-      item={...old,id,code:text_(input.code,100,true),name:text_(input.name,100,true),platform:text_(input.platform,100,true),
+      item={...old,id,code:text_(input.code??'',100,false),name:text_(input.name,100,true),color:text_(input.color??old?.color??'',100,false),size:text_(input.size??old?.size??'',100,false),platform:text_(input.platform,100,true),
         store,method,patternName:text_(input.patternName??old?.patternName??'',100,false),location:text_(input.location??'',100,false),instructions:text_(input.instructions??'',1000,false),photoUrl,
         flow:orderFlow_(rule),state:changed?'waiting':old.state,created:old?.created??TS(),qr:changed?null:old.qr,
         qrRevision:(old?.qrRevision??(old?.qr?1:0))+(changed&&old?1:0)};
@@ -311,7 +314,7 @@ function orderUpdate(key,version,input,operation,before,asWorker) {
     }
     const result=writeOrder_(ctx,record,item);
     if(old?.qr&&item.qr!==old.qr)trash_(old.qr);
-    audit_(ctx,item.code+' · '+(!old?'依頼登録':old.state===item.state?'依頼編集':old.state+' → '+item.state));
+    audit_(ctx,(item.code||item.name)+' · '+(!old?'依頼登録':old.state===item.state?'依頼編集':old.state+' → '+item.state));
     return operation==='instrument'?{item:result,existing:false}:result;
   });
 }
@@ -355,7 +358,7 @@ function qrUpload(key,id,version,mime,base64,before,asWorker) {
     try {result=writeOrder_(ctx,record,{...item,qr:file.getId(),qrRevision:latest.qrRevision+1});}
     catch(error){trash_(file.getId());throw error;}
     if(item.qr)trash_(item.qr);
-    audit_(ctx,item.code+' · QR画像を登録');
+    audit_(ctx,(item.code||item.name)+' · 発送情報を登録');
     return result;
   });
 }
@@ -415,7 +418,9 @@ function arteryPayload_(fragment) {
       throw Error('写真URLは公開HTTPS形式にしてください。');
     return {
       ...(entry.lineId===undefined?{}:{lineId:arteryIdentity_(entry.lineId,'固定明細ID')}),
-      code:arteryText_(entry.code,100,true,'商品コード'),
+      code:arteryText_(entry.code??'',100,false,'商品コード'),
+      ...(entry.color?{color:arteryText_(entry.color,100,false,'カラー')}:{}),
+      ...(entry.size?{size:arteryText_(entry.size,100,false,'サイズ')}:{}),
       name:arteryText_(entry.name,100,true,'商品名'),
       label:arteryText_(entry.label,180,true,'明細名'),
       salesCode:arteryText_(entry.salesCode,100,true,'販売コード'),
@@ -576,7 +581,7 @@ function arterySave(key,fragment,submission) {
         return item.label+'｜商品コード '+item.code+'｜販売コード '+item.salesCode+'｜数量 '+item.quantity+(detail?'\n'+detail:'');
       }).join('\n');
       if(instructions.length>ARTERY_MEMO_LIMIT)throw Error('荷物'+number+'の発送メモが'+ARTERY_MEMO_LIMIT+'文字を超えています。内訳は省略せず、登録を中止しました。');
-      return {id:arteryId_(payload,number),code:representative.code,name:representative.name,platform:payload.platform,
+      return {id:arteryId_(payload,number),code:representative.code,name:representative.name,color:representative.color||'',size:representative.size||'',platform:payload.platform,
         store:route.store,method:route.method,patternName,location:'',instructions,photoUrl,flow:orderFlow_(route),
         state:'waiting',created:TS(),qr:null,statusHistory:[{at:TS(),by:'admin',from:null,to:'waiting',kind:'create'}],external:{source:'artery',sourceOrderId:payload.sourceOrderId,parcelGroupId:payload.parcelGroupId,
           number,parcelCount:payload.parcelCount,parcelId:payload.parcelGroupId+':'+number,fingerprint,assignment:grid,items:parts}};
@@ -631,6 +636,8 @@ function signedCancel_(raw,secret,now) {
   if(diff!==0)cancelError_('UNAUTHORIZED');
   let data;
   try {data=JSON.parse(raw.payload);}catch(e){cancelError_('INVALID_EVENT');}
+  if(data?.version===1&&data.source==='artery'&&data.scope==='ping'&&Object.keys(data).length===3)
+    return {scope:'ping'};
   if(!data||data.version!==1||data.source!=='artery'||!['order','group','partial'].includes(data.scope))
     cancelError_('INVALID_EVENT');
   const lines=data.cancelledLineIds??[];
@@ -651,6 +658,7 @@ function cancelPost_(e) {
     let body;
     try {body=JSON.parse(raw);}catch(err){cancelError_('INVALID_EVENT');}
     const event=signedCancel_(body,props.getProperty(CANCEL_KEY_),TS());
+    if(event.scope==='ping')return {ok:true,scope:'ping',version:1};
     return locked_(()=>{
       const book=SpreadsheetApp.openById(props.getProperty('ORDERS_DB'));
       return acceptCancel_({orders:book.getSheetByName('発送依頼')},event);
@@ -812,6 +820,10 @@ function reviewArtery(key,id,version,action,quantities,note) {
       const memo=remain.map(r=>[r.label+'｜商品コード '+r.code+'｜販売コード '+r.salesCode+'｜数量 '+r.quantity,
         ...r.components.map(c=>'  '+c.skuCode+' '+c.name+' '+c.quantity+'点')].join('\n')).join('\n');
       if(memo.length>ARTERY_MEMO_LIMIT)throw Error('発送メモが長すぎます。');
+      if(parts[0].lineId!==remain[0].lineId||parts[0].code!==remain[0].code){
+        item.color=remain[0].color||'';
+        item.size=remain[0].size||'';
+      }
       item.external.items=remain;
       item.code=remain[0].code;
       item.name=remain[0].name;

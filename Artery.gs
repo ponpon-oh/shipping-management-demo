@@ -41,7 +41,9 @@ function arteryPayload_(fragment) {
       throw Error('写真URLは公開HTTPS形式にしてください。');
     return {
       ...(entry.lineId===undefined?{}:{lineId:arteryIdentity_(entry.lineId,'固定明細ID')}),
-      code:arteryText_(entry.code,100,true,'商品コード'),
+      code:arteryText_(entry.code??'',100,false,'商品コード'),
+      ...(entry.color?{color:arteryText_(entry.color,100,false,'カラー')}:{}),
+      ...(entry.size?{size:arteryText_(entry.size,100,false,'サイズ')}:{}),
       name:arteryText_(entry.name,100,true,'商品名'),
       label:arteryText_(entry.label,180,true,'明細名'),
       salesCode:arteryText_(entry.salesCode,100,true,'販売コード'),
@@ -202,7 +204,7 @@ function arterySave(key,fragment,submission) {
         return item.label+'｜商品コード '+item.code+'｜販売コード '+item.salesCode+'｜数量 '+item.quantity+(detail?'\n'+detail:'');
       }).join('\n');
       if(instructions.length>ARTERY_MEMO_LIMIT)throw Error('荷物'+number+'の発送メモが'+ARTERY_MEMO_LIMIT+'文字を超えています。内訳は省略せず、登録を中止しました。');
-      return {id:arteryId_(payload,number),code:representative.code,name:representative.name,platform:payload.platform,
+      return {id:arteryId_(payload,number),code:representative.code,name:representative.name,color:representative.color||'',size:representative.size||'',platform:payload.platform,
         store:route.store,method:route.method,patternName,location:'',instructions,photoUrl,flow:orderFlow_(route),
         state:'waiting',created:TS(),qr:null,statusHistory:[{at:TS(),by:'admin',from:null,to:'waiting',kind:'create'}],external:{source:'artery',sourceOrderId:payload.sourceOrderId,parcelGroupId:payload.parcelGroupId,
           number,parcelCount:payload.parcelCount,parcelId:payload.parcelGroupId+':'+number,fingerprint,assignment:grid,items:parts}};

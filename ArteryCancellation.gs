@@ -34,6 +34,8 @@ function signedCancel_(raw,secret,now) {
   if(diff!==0)cancelError_('UNAUTHORIZED');
   let data;
   try {data=JSON.parse(raw.payload);}catch(e){cancelError_('INVALID_EVENT');}
+  if(data?.version===1&&data.source==='artery'&&data.scope==='ping'&&Object.keys(data).length===3)
+    return {scope:'ping'};
   if(!data||data.version!==1||data.source!=='artery'||!['order','group','partial'].includes(data.scope))
     cancelError_('INVALID_EVENT');
   const lines=data.cancelledLineIds??[];
@@ -54,6 +56,7 @@ function cancelPost_(e) {
     let body;
     try {body=JSON.parse(raw);}catch(err){cancelError_('INVALID_EVENT');}
     const event=signedCancel_(body,props.getProperty(CANCEL_KEY_),TS());
+    if(event.scope==='ping')return {ok:true,scope:'ping',version:1};
     return locked_(()=>{
       const book=SpreadsheetApp.openById(props.getProperty('ORDERS_DB'));
       return acceptCancel_({orders:book.getSheetByName('発送依頼')},event);
@@ -215,6 +218,10 @@ function reviewArtery(key,id,version,action,quantities,note) {
       const memo=remain.map(r=>[r.label+'｜商品コード '+r.code+'｜販売コード '+r.salesCode+'｜数量 '+r.quantity,
         ...r.components.map(c=>'  '+c.skuCode+' '+c.name+' '+c.quantity+'点')].join('\n')).join('\n');
       if(memo.length>ARTERY_MEMO_LIMIT)throw Error('発送メモが長すぎます。');
+      if(parts[0].lineId!==remain[0].lineId||parts[0].code!==remain[0].code){
+        item.color=remain[0].color||'';
+        item.size=remain[0].size||'';
+      }
       item.external.items=remain;
       item.code=remain[0].code;
       item.name=remain[0].name;

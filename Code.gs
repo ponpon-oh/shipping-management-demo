@@ -2,7 +2,7 @@ const LIMIT_IMAGE = 5000000;
 const MIME = ['image/png','image/jpeg','image/webp'];
 const STATE = ['waiting','packed','done','notified','cancelled'];
 const TS = () => Date.now();
-const ORDER_FIELDS = ['code','name','platform','store','method','patternName','location','instructions','photoUrl'];
+const ORDER_FIELDS = ['code','name','color','size','platform','store','method','patternName','location','instructions','photoUrl'];
 const SETTINGS_FIELDS = ['places','methods','routes','mappings'];
 
 function doGet() {
@@ -48,7 +48,7 @@ function context_(key) {
   return {role,orders:book.getSheetByName('発送依頼'),settings:book.getSheetByName('設定'),log:book.getSheetByName('更新履歴'),folder:props.getProperty('QR_FOLDER')};
 }
 function view_(item,revision) {
-  return {...item,qr:item.qr ? true : null,qrRevision:item.qrRevision??(item.qr?1:0),stateRevision:item.stateRevision??0,version:revision};
+  return {color:'',size:'',...item,qr:item.qr ? true : null,qrRevision:item.qrRevision??(item.qr?1:0),stateRevision:item.stateRevision??0,version:revision};
 }
 function accessLinks(key) {
   if(context_(key).role!=='admin')throw Error('管理者のみアクセスURLを表示できます。');
@@ -204,7 +204,7 @@ function importInstrumentOrder(key,sourceOrderId,input) {
   const ctx=context_(key);
   if(ctx.role!=='admin')throw Error('管理者のみ発送依頼を登録できます。');
   const source=text_(sourceOrderId,100,true);
-  const product=text_(input.code,100,true);
+  const product=text_(input.sourceProductId??input.code??'',100,false);
   const bytes=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,JSON.stringify(['instrument',source,product]));
   const h=bytes.slice(0,16).map(b=>(b&255).toString(16).padStart(2,'0')).join('');
   const id=[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20,32)].join('-');
@@ -241,7 +241,7 @@ function orderUpdate(key,version,input,operation,before,asWorker) {
     const old=record?.item;
     if(before&&operation==='edit'&&old){
       if(ctx.role!=='admin')throw Error('管理者のみ発送依頼を編集できます。');
-      const {merged,conflicts}=mergeFields_(old,input.patch,before,ORDER_FIELDS);
+      const {merged,conflicts}=mergeFields_({color:'',size:'',...old},input.patch,{color:'',size:'',...before},ORDER_FIELDS);
       const routeChanged=merged.store!==old.store||merged.method!==old.method;
       const latest=view_(old,record.version);
       if(routeChanged&&(!sameField_(before.store,old.store)||!sameField_(before.method,old.method)||
@@ -270,7 +270,7 @@ function orderUpdate(key,version,input,operation,before,asWorker) {
       if(!rule)throw Error('設定に発送ルールがありません。');
       const photoUrl=text_(input.photoUrl??'',2048,false);
       if(photoUrl&&!/^https?:\/\/[^\s]+$/i.test(photoUrl))throw Error('写真URLを確認してください。');
-      item={...old,id,code:text_(input.code,100,true),name:text_(input.name,100,true),platform:text_(input.platform,100,true),
+      item={...old,id,code:text_(input.code??'',100,false),name:text_(input.name,100,true),color:text_(input.color??old?.color??'',100,false),size:text_(input.size??old?.size??'',100,false),platform:text_(input.platform,100,true),
         store,method,patternName:text_(input.patternName??old?.patternName??'',100,false),location:text_(input.location??'',100,false),instructions:text_(input.instructions??'',1000,false),photoUrl,
         flow:orderFlow_(rule),state:changed?'waiting':old.state,created:old?.created??TS(),qr:changed?null:old.qr,
         qrRevision:(old?.qrRevision??(old?.qr?1:0))+(changed&&old?1:0)};
@@ -295,7 +295,7 @@ function orderUpdate(key,version,input,operation,before,asWorker) {
     }
     const result=writeOrder_(ctx,record,item);
     if(old?.qr&&item.qr!==old.qr)trash_(old.qr);
-    audit_(ctx,item.code+' · '+(!old?'依頼登録':old.state===item.state?'依頼編集':old.state+' → '+item.state));
+    audit_(ctx,(item.code||item.name)+' · '+(!old?'依頼登録':old.state===item.state?'依頼編集':old.state+' → '+item.state));
     return operation==='instrument'?{item:result,existing:false}:result;
   });
 }
@@ -337,7 +337,7 @@ function qrUpload(key,id,version,mime,base64,before,asWorker) {
     try {result=writeOrder_(ctx,record,{...item,qr:file.getId(),qrRevision:latest.qrRevision+1});}
     catch(error){trash_(file.getId());throw error;}
     if(item.qr)trash_(item.qr);
-    audit_(ctx,item.code+' · QR画像を登録');
+    audit_(ctx,(item.code||item.name)+' · 発送情報を登録');
     return result;
   });
 }
