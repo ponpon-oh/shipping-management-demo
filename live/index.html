@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>発送管理</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Ctext y=%2753%27 font-size=%2752%27%3E%F0%9F%93%A6%3C/text%3E%3C/svg%3E"><style>:root{--primary-blue:#1657a7}.brand span{font-size:1.35rem}.catalog li{flex-wrap:wrap}.catalog li button{flex:none}*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#13243a;font:16px/1.55 system-ui,sans-serif}header{background:white;border-bottom:1px solid #dce4ea}.bar,main{max-width:1120px;margin:auto;padding:14px 20px}.bar,.heading,.line,.actions,nav,.filters,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bar,.heading{justify-content:space-between}.brand{font-weight:850;color:#13243a;text-decoration:none;font-size:1.28rem}.brand small,.badge{background:#e9f1fa;border-radius:999px;padding:3px 9px;font-size:.8rem}.notice{background:#fff7df;border:1px solid #ead9a3;padding:10px 14px;border-radius:10px;font-size:.88rem}h1,h2,p{margin:0 0 10px}h1{font-size:clamp(1.55rem,4vw,2rem)}h2{font-size:1.2rem;overflow-wrap:anywhere}button,input,select,textarea{font:inherit}button,input,select,textarea{border:1px solid #aabac9;border-radius:9px;background:white;color:inherit;padding:8px 12px;min-height:44px}button{cursor:pointer;font-weight:700}button:hover{border-color:var(--primary-blue)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #306bba;outline-offset:2px}button[aria-pressed=true],.primary{color:white;background:var(--primary-blue);border-color:var(--primary-blue)}.danger{color:#9d2323}button:disabled{opacity:.55;cursor:default}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.stats button{text-align:left;font-size:.85rem;padding:8px}.stats strong{display:block;font-size:1.45rem}.filters{margin:12px 0}.filters input{flex:1;min-width:185px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:12px}.card,.empty{background:white;border:1px solid #dce4ea;border-radius:14px;padding:16px}.card{min-width:0;overflow-wrap:anywhere}.subtle{color:#455c73;font-size:.88rem}.badges,.actions{margin-top:10px}.waiting{background:#fff0c7;color:#674500}.packed{background:#d9eefb;color:#164467}.done,.notified{background:#d8f1e7;color:#07523d}.cancelled{background:#eceff3;color:#4d4f55}.instructions{white-space:pre-wrap;background:#f2f6fa;padding:8px;border-radius:8px;margin-top:8px}.tools{margin-top:16px}dialog{border:0;border-radius:15px;padding:18px;width:min(94vw,540px);max-height:90dvh;color:inherit}dialog::backdrop{background:#112238a8}dialog img{display:block;max-width:100%;max-height:62dvh;object-fit:contain;margin:10px auto}dialog form{display:grid;gap:10px}label{display:grid;gap:3px;font-weight:650}label input,label select,label textarea{width:100%;font-weight:400}.check{display:flex;align-items:center;gap:8px}.check input{width:22px}.entry{border-top:1px solid #dce4ea;padding:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#9d2323}#status:not(:empty){position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#13243a;color:white;padding:10px 18px;border-radius:8px;width:max-content;max-width:90vw;pointer-events:none}@media(max-width:600px){.bar,main{padding:10px 12px}.bar nav{width:100%}.bar nav button,.actions button{flex:1}.stats button{font-size:.78rem}.filters select{flex:1}.card{padding:13px}}
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>発送管理</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Ctext y=%2753%27 font-size=%2752%27%3E%F0%9F%93%A6%3C/text%3E%3C/svg%3E"><style>:root{--primary-blue:#1657a7}.brand span{font-size:1.35rem}.catalog li{flex-wrap:wrap}.catalog li button{flex:none}*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#13243a;font:16px/1.55 system-ui,sans-serif}header{background:white;border-bottom:1px solid #dce4ea}.bar,main{max-width:1120px;margin:auto;padding:14px 20px}.bar,.heading,.line,.actions,nav,.filters,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bar,.heading{justify-content:space-between}.brand{font-weight:850;color:#13243a;text-decoration:none;font-size:1.28rem}.brand small,.badge{background:#e9f1fa;border-radius:999px;padding:3px 9px;font-size:.8rem}.notice{background:#fff7df;border:1px solid #ead9a3;padding:10px 14px;border-radius:10px;font-size:.88rem}h1,h2,p{margin:0 0 10px}h1{font-size:clamp(1.55rem,4vw,2rem)}h2{font-size:1.2rem;overflow-wrap:anywhere}button,input,select,textarea{font:inherit}button,input,select,textarea{border:1px solid #aabac9;border-radius:9px;background:white;color:inherit;padding:8px 12px;min-height:44px}button{cursor:pointer;font-weight:700}button:hover{border-color:var(--primary-blue)}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #306bba;outline-offset:2px}button[aria-pressed=true],.primary{color:white;background:var(--primary-blue);border-color:var(--primary-blue)}.danger{color:#9d2323}button:disabled{opacity:.55;cursor:default}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.stats button{text-align:left;font-size:.85rem;padding:8px}.stats strong{display:block;font-size:1.45rem}.filters{margin:12px 0}.filters input{flex:1;min-width:185px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:12px}.card,.empty{background:white;border:1px solid #dce4ea;border-radius:14px;padding:16px}.card{min-width:0;overflow-wrap:anywhere}.subtle{color:#455c73;font-size:.88rem}.badges,.actions{margin-top:10px}.waiting{background:#fff0c7;color:#674500}.packed{background:#d9eefb;color:#164467}.done,.notified{background:#d8f1e7;color:#07523d}.cancelled{background:#eceff3;color:#4d4f55}.instructions{white-space:pre-wrap;background:#f2f6fa;padding:8px;border-radius:8px;margin-top:8px}.tools{margin-top:16px}dialog{border:0;border-radius:15px;padding:18px;width:min(94vw,540px);max-height:90dvh;color:inherit}dialog::backdrop{background:#112238a8}dialog form img{max-width:100%;max-height:34dvh;justify-self:center}dialog img{display:block;max-width:100%;max-height:62dvh;object-fit:contain;margin:10px auto}dialog form{display:grid;gap:10px}label{display:grid;gap:3px;font-weight:650}label input,label select,label textarea{width:100%;font-weight:400}.check{display:flex;align-items:center;gap:8px}.check input{width:22px}.entry{border-top:1px solid #dce4ea;padding:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#9d2323}#status:not(:empty){position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#13243a;color:white;padding:10px 18px;border-radius:8px;width:max-content;max-width:90vw;pointer-events:none}@media(max-width:600px){.bar,main{padding:10px 12px}.bar nav{width:100%}.bar nav button,.actions button{flex:1}.stats button{font-size:.78rem}.filters select{flex:1}.card{padding:13px}}
 .photo{font-size:.875rem;margin:-3px 0 8px}.photo a{color:#12558c}.card details,details.card{margin-top:12px}summary{min-height:38px;cursor:pointer;font-weight:700}
 
 .places{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.places button{flex:none}.catalog{list-style:none;padding:0;margin:0 0 12px}.catalog li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #dce4ea}.catalog li span{flex:1;overflow-wrap:anywhere}.settings-routes{margin-top:12px}@media(max-width:767px){.cards{grid-template-columns:minmax(0,1fr)}}
@@ -29,7 +29,7 @@ const dialog = document.querySelector('#dialog');
 const notice = document.querySelector('#status');
 const roles = ['admin','worker','settings'];
 // Increase for every published app update so an already open tab keeps its original label.
-const APP_VERSION='35.2';
+const APP_VERSION='35.3';
 const LOGIN_STORAGE='shipping-production-key';
 const LOGIN_URL='https://ponpon-oh.github.io/shipping-management-demo/live/';
 const ENDPOINT='https://script.google.com/macros/s/AKfycbzT3QXonaeT6gRjxGaUnmaOCKIOd6rMfHv1ZarWPR-eYXD9VFbs9-pkejyPoP86VbBcrQ/exec';
@@ -146,7 +146,10 @@ function openCancellation(item){
 function card(item){
   if(item.arteryCancel?.review)return role==='admin'?cancellationCard(item):'';
   const actions = [];
-  if(item.flow.qrBy===role&&!['notified','cancelled'].includes(item.state))actions.push(btn('upload',item.qr?'QRを差し替え':'QRを登録'));
+  if(item.flow.qrBy===role&&!['notified','cancelled'].includes(item.state)){
+    const label=role==='admin'?(item.qr?'写真を差し替え':'写真をアップ'):(item.qr?'QRを差し替え':'QRを登録');
+    actions.push(btn('upload',label));
+  }
   if(!item.sample&&((role==='admin'&&isOpen(item))||(role==='worker'&&item.state==='done'&&!item.flow.skipNotification))) actions.push(btn('line','LINEで共有'));
   if(item.qr&&item.state!=='packed'&&(role==='admin'||item.state!=='cancelled')) actions.push(btn('qr','QRコード表示'));
   if(item.state==='waiting'&&item.flow.pack) actions.push(btn('pack','梱包完了','primary'));
@@ -521,30 +524,72 @@ function confirmAction(title,body,label,handler){
   show(title,`<form><div>${body}</div><button type="submit" class="primary">${label}</button></form>`);
   handleForm(handler);
 }
+const validPhoto=file=>file&&['image/png','image/jpeg','image/webp'].includes(file.type)&&file.size<=5000000;
+const photoError='5 MB以下のPNG、JPEG、WebP画像を選んでください。';
 function upload(item){
-  show(item.flow.qrBy==='worker'?'管理者に渡すQRを登録':'発送担当者に渡すQRを登録',`${itemInfo(item)}<form><label>QRコードのスクリーンショット（PNG／JPEG／WebP・5 MBまで）<input type="file" name="image" accept="image/png,image/jpeg,image/webp" required></label><button class="primary" type="submit">画像を保存する</button></form>`);
-  handleForm(async form=>{
-    const file=form.elements.image.files[0];
-    if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5000000) throw Error('5 MB以下のPNG、JPEG、WebP画像を選んでください。');
-    try{const bitmap=await createImageBitmap(file);bitmap.close();}
-    catch{throw Error('画像を開けませんでした。別の画像を選んでください。');}
-    await updating(async()=>{
-      const base64=await new Promise((resolve,reject)=>{
-        const reader=new FileReader();
-        reader.onload=()=>resolve(String(reader.result).split(',')[1]);
-        reader.onerror=()=>reject(Error('画像を読み込めませんでした。'));
-        reader.readAsDataURL(file);
-      });
-      let before=item;
-      while(true){
-        const result=await call('qrUpload',item.id,item.version,file.type,base64,before,asWorker());
-        if(!result.conflicts){acceptItem(result,'QR画像を保存しました');return;}
-        const choices=await conflictChoices(['qr'],result.item,{});
-        if(!choices)return;
-        if(choices.qr==='latest'){acceptItem(result.item,'最新のQR画像を保持しました');return;}
-        before={...before,qrRevision:result.item.qrRevision};
+  const adminPhoto=role==='admin';
+  const input='<input type="file" name="image" accept="image/png,image/jpeg,image/webp"'+(adminPhoto?' hidden':' required')+'>';
+  const fields=adminPhoto
+    ? input+'<img hidden alt="選択した写真"><button type="button" data-pick>写真を選び直す</button>'
+    : '<label>QRコードのスクリーンショット（PNG／JPEG／WebP・5 MBまで）'+input+'</label>';
+  show(adminPhoto?'発送担当者に渡す写真をアップ':'管理者に渡すQRを登録',`${itemInfo(item)}<form>${fields}<button class="primary" type="submit"${adminPhoto?' disabled':''}>${adminPhoto?'写真を保存する':'画像を保存する'}</button></form>`);
+  if(adminPhoto){
+    const form=dialog.querySelector('form');
+    const picker=form.elements.image;
+    const preview=form.querySelector('img');
+    const submit=form.querySelector('button[type=submit]');
+    const retry=form.querySelector('[data-pick]');
+    const error=dialog.querySelector('.error');
+    let previewUrl;
+    const release=()=>{if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;};
+    dialog.addEventListener('close',release,{once:true});
+    retry.onclick=()=>{if(!saving)picker.click();};
+    picker.oncancel=()=>{if(!picker.files.length)dialog.close();};
+    picker.onchange=()=>{
+      release();
+      preview.hidden=true;
+      submit.disabled=true;
+      const file=picker.files[0];
+      if(!file)return;
+      if(!validPhoto(file)){
+        error.textContent=photoError;
+        picker.value='';
+        return;
       }
-    });
+      error.textContent='';
+      previewUrl=URL.createObjectURL(file);
+      preview.src=previewUrl;
+      preview.hidden=false;
+      submit.disabled=false;
+    };
+    picker.click();
+  }
+  handleForm(async form=>{
+    const retry=form.querySelector('[data-pick]');
+    if(retry)retry.disabled=true;
+    try{
+      const file=form.elements.image.files[0];
+      if(!validPhoto(file))throw Error(photoError);
+      try{const bitmap=await createImageBitmap(file);bitmap.close();}
+      catch{throw Error('画像を開けませんでした。別の画像を選んでください。');}
+      await updating(async()=>{
+        const base64=await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+          reader.onerror=()=>reject(Error('画像を読み込めませんでした。'));
+          reader.readAsDataURL(file);
+        });
+        let before=item;
+        while(true){
+          const result=await call('qrUpload',item.id,item.version,file.type,base64,before,asWorker());
+          if(!result.conflicts){acceptItem(result,adminPhoto?'写真を保存しました':'QR画像を保存しました');return;}
+          const choices=await conflictChoices(['qr'],result.item,{});
+          if(!choices)return;
+          if(choices.qr==='latest'){acceptItem(result.item,'最新のQR画像を保持しました');return;}
+          before={...before,qrRevision:result.item.qrRevision};
+        }
+      });
+    }finally{if(retry)retry.disabled=false;}
   });
 }
 const qrCache=new Map();
